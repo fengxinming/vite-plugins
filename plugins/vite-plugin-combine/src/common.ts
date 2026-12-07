@@ -45,12 +45,20 @@ const EOL = '\n';
  * 而 vite 在 package.json 无 type 字段时，es 产物是 .mjs、cjs 产物是 .cjs。
  * TS resolves './x.mjs' only against 'x.d.mts' (else TS2307), while Vite emits .mjs for es
  * and .cjs for cjs when package.json has no type field.
+ *
+ * 源码可能是 .ts / .mts / .cts，dts 也可能直接产出 .d.ts / .d.mts / .d.cts。
+ * 因此这里只定义"JS 产物 -> 应有声明"的映射，不假设初始声明一定是 .d.ts。
+ * 列表顺序同时作为补齐缺失声明时的固定复制来源优先级，避免结果漂移。
+ * Sources may be .ts/.mts/.cts and dts may emit any of .d.ts/.d.mts/.d.cts, so this map
+ * only defines "JS output -> required declaration"; it never assumes .d.ts is the source.
+ * The value order is also the deterministic source priority when filling missing suffixes.
  */
 const DECLARATION_EXTENSIONS: Record<string, string> = {
   '.js': '.d.ts',
   '.mjs': '.d.mts',
   '.cjs': '.d.cts'
 };
+const DECLARATION_SUFFIXES = Object.values(DECLARATION_EXTENSIONS);
 
 /*
  * handleExport — 根据 nameExport 配置计算单个文件的最终导出名称
@@ -331,21 +339,21 @@ export function getCommonParent(files: string[]): string {
  * syncDeclarations — 让每个声明文件与同名 JS 产物的扩展名配对
  * syncDeclarations — Pairs every declaration file with its matching JS output extension
  *
- * vite-plugin-dts 只会产出 '<主干>.d.ts'，而产物可能是 .js / .mjs / .cjs；
- * TS 解析说明符时严格按扩展名配对（'./x.mjs' 只认 'x.d.mts'），否则 TS2307。
- * 因此遍历 outDir：对每个 '<主干>.d.ts'，若同目录存在 '<主干>.mjs' / '<主干>.cjs'，
- * 就复制出对应的 '.d.mts' / '.d.cts'。入口与源文件一视同仁——只处理入口时，
- * 深引用 'pkg/a.mjs' 依然解析不到声明。
- * vite-plugin-dts only emits '<stem>.d.ts' while outputs may be .js/.mjs/.cjs, and TS
- * resolves specifiers strictly ('./x.mjs' only matches 'x.d.mts'), otherwise TS2307.
- * So we walk outDir and copy '<stem>.d.ts' to '.d.mts'/'.d.cts' whenever the matching
- * '<stem>.mjs'/'.cjs' exists. Entry and per-file declarations alike.
+ * TS 解析说明符时严格按扩展名配对：'./x.mjs' 只认 'x.d.mts'，'./x.cjs' 只认 'x.d.cts'。
+ * 源码可能是 .ts / .mts / .cts，dts 也可能产出 '.d.ts' / '.d.mts' / '.d.cts' 中任意一种；
+ * 所以先按"目录 + 主干"收集所有已存在声明，再为实际存在的 JS 产物补齐缺失声明。
+ * 补齐来源固定按 '.d.ts' -> '.d.mts' -> '.d.cts' 选择，保证同一份输入产出稳定。
+ * TS resolves specifiers strictly: './x.mjs' only matches 'x.d.mts', './x.cjs' only 'x.d.cts'.
+ * Sources may be .ts/.mts/.cts, so dts may emit any of .d.ts/.d.mts/.d.cts. We first group
+ * every existing declaration by "dir + stem", then fill the missing suffix for each JS file
+ * that actually exists. Copy source follows a fixed '.d.ts' -> '.d.mts' -> '.d.cts' order.
  *
  * @returns 所有已存在或新生成的声明文件绝对路径
  *          Absolute paths of every existing or newly generated declaration
  */
 export function syncDeclarations(outDir: string): string[] {
   const results: string[] = [];
+  const declarationsByStem = new Map<string, Map<string, string>>();
 
   const walk = (dir: string): void => {
     if (!existsSync(dir)) {
@@ -359,24 +367,55 @@ export function syncDeclarations(outDir: string): string[] {
         walk(fullPath);
         continue;
       }
-      if (!entry.name.endsWith('.d.ts')) {
+
+      const suffix = DECLARATION_SUFFIXES.find((item) => entry.name.endsWith(item));
+      if (!suffix) {
         continue;
       }
 
       results.push(fullPath);
 
-      const stem = entry.name.slice(0, -'.d.ts'.length);
-      for (const [jsExt, declExt] of Object.entries(DECLARATION_EXTENSIONS)) {
-        if (declExt === '.d.ts' || !existsSync(resolve(dir, stem + jsExt))) {
-          continue;
-        }
-        const dest = resolve(dir, stem + declExt);
-        writeFileSync(dest, readFileSync(fullPath), 'utf-8');
-        results.push(dest);
+      const stem = entry.name.slice(0, -suffix.length);
+      const key = `${dir}${sep}${stem}`;
+      let declarations = declarationsByStem.get(key);
+
+      if (!declarations) {
+        declarations = new Map<string, string>();
+        declarationsByStem.set(key, declarations);
       }
+      declarations.set(suffix, fullPath);
     }
   };
 
   walk(outDir);
+
+  /*
+   * 分组补齐时只依赖已存在的声明和 JS 文件，不依赖遍历顺序：
+   * 同一 stem 下三种声明的扫描先后不影响复制来源（来源优先级固定）。
+   */
+  for (const [key, declarations] of declarationsByStem) {
+    const separator = key.lastIndexOf(sep);
+    const dir = key.slice(0, separator);
+    const stem = key.slice(separator + sep.length);
+    const source = DECLARATION_SUFFIXES
+      .map((suffix) => declarations.get(suffix))
+      .find((file): file is string => Boolean(file));
+
+    if (!source) {
+      continue;
+    }
+
+    for (const [jsExt, declExt] of Object.entries(DECLARATION_EXTENSIONS)) {
+      if (declarations.has(declExt) || !existsSync(resolve(dir, stem + jsExt))) {
+        continue;
+      }
+
+      const dest = resolve(dir, stem + declExt);
+      writeFileSync(dest, readFileSync(source), 'utf-8');
+      declarations.set(declExt, dest);
+      results.push(dest);
+    }
+  }
+
   return results;
 }
