@@ -8,9 +8,10 @@
  *        - 渲染组合代码并写入 target（磁盘上真实文件）
  *        - lib 模式：合并进 build.lib.entry
  *        - app 模式：作为额外 input 追加，并显式保留 index.html
- *   3. configResolved：记录 outDir / 是否 lib 模式；watch + dts 时告警
- *   4. buildStart：幂等补写 target（watch 每轮重建时自愈）
- *   5. closeBundle：lib 模式下让声明扩展名与产物配对，然后删除 target
+ *   3. configResolved：记录 outDir；watch + dts 时告警
+ *   4. outputOptions：按最终 output 判断"没有声明"是否值得告警
+ *   5. buildStart：幂等补写 target（watch 每轮重建时自愈）
+ *   6. closeBundle：dts 开启时对齐声明扩展名，然后删除 target
  *
  * 为什么必须落盘 / Why a real file on disk:
  *   Vite / Rolldown 的 entry 必须是磁盘上真实存在的路径，虚拟模块无法作为构建入口；
@@ -28,7 +29,7 @@ import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'nod
 import { parse, resolve } from 'node:path';
 
 import { globSync } from 'tinyglobby';
-import type { Plugin } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
 import type { PluginOptions as DtsPluginOptions } from 'vite-plugin-dts';
 import dts from 'vite-plugin-dts';
 import { banner, toAbsolutePath } from 'vp-runtime-helper';
@@ -48,6 +49,46 @@ import type { Options } from './types';
  * SIGKILLed build self-heals instead of blocking the next one.
  */
 const GENERATED_MARKER = `/* ${PLUGIN_NAME}: auto-generated, do not edit */`;
+
+/*
+ * 判断 output 是否可能产生可与声明配对的同名 JS 文件。
+ *
+ * 这里只用于 closeBundle 里「没有声明时是否告警」：app 默认产物带 hash，
+ * 没有同名 '<stem>.js'，不应因为开了 dts 就误报。真正的扩展名对齐仍由
+ * syncDeclarations 按 outDir 里的实际文件完成，所以即使这里的模式判断偏保守，
+ * 只会在自定义 entryFileNames/chunkFileNames 下少一次告警，不会漏对齐。
+ *
+ * This only gates the "no declaration emitted" warning. Actual pairing is done by
+ * syncDeclarations against real files in outDir, so a conservative pattern check here
+ * can only suppress a warning — it cannot skip declaration alignment.
+ */
+function hasPairableJsOutput(outputOptions: Rolldown.OutputOptions): boolean {
+  const patterns = [
+    outputOptions.file,
+    outputOptions.entryFileNames,
+    outputOptions.chunkFileNames
+  ];
+
+  for (const pattern of patterns) {
+    if (typeof pattern === 'function') {
+      return true;
+    }
+    if (typeof pattern !== 'string') {
+      continue;
+    }
+
+    const fileName = parse(pattern).base;
+    if (!/\.(?:c|m)?js$/i.test(fileName)) {
+      continue;
+    }
+    if (/\[[^\]]*hash[^\]]*\]|\{[^}]*hash[^}]*\}/i.test(fileName)) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 export * from './types';
 
 export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefined {
@@ -223,7 +264,7 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
 
 
   let outDir = 'dist';
-  let hasLib = false;
+  let hasPairableOutput = false;
 
   /*
    * viteCombine 插件对象 — 核心执行逻辑
@@ -294,16 +335,14 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
     },
 
     /*
-     * configResolved 钩子 — 记录最终 outDir、构建模式，并给出 watch 告警
-     * configResolved hook — Captures outDir / lib mode and warns about watch
+     * configResolved 钩子 — 记录最终 outDir，并给出 watch 告警
+     * configResolved hook — Captures outDir and warns about watch
      *
-     * outDir 只有在配置解析完成后才是最终值；hasLib 决定收尾时要不要对齐声明扩展名。
-     * outDir is only final after resolution, and hasLib decides whether to align declaration
-     * extensions when the build ends.
+     * outDir 只有在配置解析完成后才是最终值。
+     * outDir is only final after resolution.
      */
     configResolved(config) {
       outDir = config.build.outDir;
-      hasLib = Boolean(config.build.lib);
 
       /*
        * 配了 dts 时 watch 不可信：vite-plugin-dts 只在首轮产声明，之后改源文件不会更新。
@@ -318,8 +357,22 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
     },
 
     /*
-     * buildStart 钩子 — 每轮构建前补齐组合入口
-     * buildStart hook — Re-creates the combined entry before each build round
+     * outputOptions 钩子 — 逐个 output 记录是否存在可配对的文件名
+     * outputOptions hook — Marks whether any output can be paired with declarations
+     *
+     * Rolldown 对每个 output 都调用一次（lib.formats 展开或用户 output 数组）；
+     * 只要有一个 output 产出同名 '<stem>.js/.mjs/.cjs'，closeBundle 就需要对齐声明。
+     */
+    outputOptions(outputOptions: Rolldown.OutputOptions) {
+      if (opts.dts && hasPairableJsOutput(outputOptions)) {
+        hasPairableOutput = true;
+      }
+      return null;
+    },
+
+    /*
+     * buildStart 钩子 — 每轮构建前补齐组合入口，并重置本轮 output 标记
+     * buildStart hook — Re-creates the combined entry and resets per-round output flag
      *
      * config 在 watch 下只跑一次，若入口文件在两次构建之间被删掉（手动删除、上次中断），
      * 下一轮会因 entry 缺失而失败。buildStart 与 closeBundle 同频，在这里补写即可自愈。
@@ -327,6 +380,7 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
      * buildStart runs as often as closeBundle, making the rewrite self-healing.
      */
     buildStart() {
+      hasPairableOutput = false;
       writeTarget();
     },
 
@@ -341,20 +395,24 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
      */
     closeBundle() {
       /*
-       * 只在 lib 模式对齐声明扩展名：app 模式的产物是 'assets/<stem>-<hash>.js'，
-       * 没有同名 '<stem>.js'，配对无从谈起，硬做只会误报"未产出声明"。
-       * Only align in lib mode: app outputs are 'assets/<stem>-<hash>.js' with no matching
-       * '<stem>.js', so pairing is moot and checking it would emit a misleading warning.
+       * 只要开了 dts 就尝试对齐：不依赖 build.lib，手动配置 output 一样覆盖。
+       * syncDeclarations 只会在 outDir 里真的存在同名 JS 时才复制声明，
+       * 所以 app 默认带 hash 的产物不会因此被误判成"未产出声明"。
+       * 只有可配对 output 且确实没有声明时才告警，避免 app 模式的误导提示。
+       * Always try alignment when dts is enabled, regardless of build.lib.
+       * syncDeclarations only copies when a matching JS file really exists, so hashed
+       * app chunks are unaffected; the warning is limited to pairable outputs.
        */
-      if (opts.dts && hasLib) {
+      if (opts.dts) {
         const declarations = syncDeclarations(outDir);
 
         if (declarations.length) {
           logger.debug('Declarations:', declarations);
         }
-        else {
+        else if (hasPairableOutput) {
           logger.warn(`No declaration emitted in '${outDir}'. `
-            + "Check that 'target' sits inside vite-plugin-dts 'include' and has a '.ts' extension.");
+            + "Check that 'target' sits inside vite-plugin-dts 'include' "
+            + "and has a TypeScript extension ('.ts', '.mts', or '.cts').");
         }
       }
 

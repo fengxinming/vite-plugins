@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { runBuild, runScript } from '../../shared/example-testkit';
 
@@ -20,22 +20,35 @@ function scrub(text: string): string {
 }
 
 async function build(n: number) {
-  const { code, stdout } = await runBuild(root, 'build', n);
-  if (code !== 0) {
-    throw new Error(`build:${n} failed (code=${code})\n${stdout}`);
+  const result = await runBuild(root, 'build', n);
+  if (result.code !== 0) {
+    throw new Error(`build:${n} failed (code=${result.code})\n${result.stdout}`);
   }
+  return result;
 }
 
 function read(...segments: string[]): string {
   return readFileSync(join(root, ...segments), 'utf-8');
 }
 
-function targetPath(n: number): string {
-  return join(root, `src/combine.${n}.ts`);
+function targetPath(n: number, ext = 'ts'): string {
+  return join(root, `src/combine.${n}.${ext}`);
 }
 
 
 describe('vite-plugin-combine example configs', () => {
+  /*
+   * 上轮若被 SIGKILL 打断，生成入口会残留在源码目录并被当作用户文件拒绝覆盖。
+   * 这里只清理本 suite 自己会生成的 target，不碰 dist 或其它源码。
+   */
+  beforeAll(() => {
+    for (const ext of ['ts', 'mts', 'cts']) {
+      for (const n of [1, 7, 8, 9]) {
+        rmSync(targetPath(n, ext), { force: true });
+      }
+    }
+  });
+
   /*
    * exports 策略 — 组合代码的导出形态。
    * 每条都做双向断言：目标形态必须出现、另一种形态必须不出现，
@@ -186,6 +199,51 @@ describe('vite-plugin-combine example configs', () => {
       const dcts = read('dist/1/combine.1.d.cts');
       expect(dcts).toBe(dts);
       expect(dcts).toContain('isAsyncFunction');
+    }, 60000);
+  });
+
+  /*
+   * 声明扩展名配对 — 不依赖 build.lib；.mts / .cts 声明也要参与统计。
+   */
+  describe('声明扩展名配对', () => {
+    it('非 lib + output.mjs 时仍补齐 .d.mts，且不误报未产出声明', async () => {
+      const { stdout } = await build(7);
+
+      expect(stdout).not.toContain('No declaration emitted');
+      // app 模式下纯 re-export 入口会被 tree-shake 成空 chunk，
+      // 这里只验证自定义 output 文件名确实生效，不要求 JS 内容非空。
+      expect(existsSync(join(root, 'dist/7/combine.7.mjs'))).toBe(true);
+
+      // 入口声明由 dts 产出为 .d.ts，syncDeclarations 按 .mjs 补出 .d.mts。
+      const dts = read('dist/7/combine.7.d.ts');
+      const dmts = read('dist/7/combine.7.d.mts');
+      expect(dmts).toBe(dts);
+      expect(dmts).toContain('isAsyncFunction');
+    }, 60000);
+
+    it('.mts 源码产出 .d.mts，并按同名 .js 补齐 .d.ts', async () => {
+      await build(8);
+
+      expect(read('dist/8/combine.8.js')).toMatch(/export \{/);
+
+      // 断言 dts 确实产出了 .d.mts，而不是只靠 .d.ts 复制出同名文件蒙混过关。
+      const dmts = read('dist/8/combine.8.d.mts');
+      const dts = read('dist/8/combine.8.d.ts');
+
+      expect(dmts).toContain('isString');
+      expect(dts).toBe(dmts);
+    }, 60000);
+
+    it('.cts target 产出 .d.cts，并按同名 .js 补齐 .d.ts', async () => {
+      await build(9);
+
+      expect(read('dist/9/combine.9.js')).toMatch(/export \{/);
+
+      const dcts = read('dist/9/combine.9.d.cts');
+      const dts = read('dist/9/combine.9.d.ts');
+
+      expect(dcts).toContain('isAsyncFunction');
+      expect(dts).toBe(dcts);
     }, 60000);
   });
 
