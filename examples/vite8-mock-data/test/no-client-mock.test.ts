@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 /**
  * `mockIn: 'build'` 不越界到 serve（config 11）。
@@ -24,8 +24,8 @@ describe("mockIn: 'build' does not leak into serve (config 11)", () => {
       (res) => ({ status: res.status, data: res.data }),
       (error: unknown) => ({
         status: (error as { response?: { status?: number } })?.response?.status,
-        data: (error as { response?: { data?: unknown } })?.response?.data
-      })
+        data: (error as { response?: { data?: unknown } })?.response?.data,
+      }),
     );
     expect(result.status).not.toBe(200);
     expect(JSON.stringify(result.data ?? '')).not.toContain('Alice');

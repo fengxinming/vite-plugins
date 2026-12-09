@@ -6,11 +6,9 @@
     "moduleResolution": "bundler",
     "newLine": "LF",
     "strict": true,
-
     "allowJs": true,
     "noImplicitAny": false,
     "noImplicitThis": false,
-
     "noUnusedLocals": true,
     "experimentalDecorators": true,
     "resolveJsonModule": true,
@@ -19,8 +17,13 @@
     "esModuleInterop": true,
     "removeComments": false,
     "jsx": "preserve",
-    "lib": ["esnext", "dom"],
-    "types": ["node"]
+    "lib": [
+      "esnext",
+      "dom"
+    ],
+    "types": [
+      "node"
+    ]
   },
   "exclude": [
     "dist",

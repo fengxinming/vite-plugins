@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild, runScript } from '../../shared/example-testkit';
 
@@ -33,8 +33,7 @@ async function withPreview(n: number, fn: (baseUrl: string) => Promise<void>): P
   const handle = await runScript(root, 'preview', n);
   try {
     await fn(handle.baseUrl);
-  }
-  finally {
+  } finally {
     await handle.close();
   }
 }
@@ -137,7 +136,7 @@ describe('vite-plugin-view example configs', () => {
   it('config 7: MPA multi-page — BOTH dist/7/index.html + dist/7/home.html are built independently', async () => {
     await build(7);
     const indexOut = join(root, 'dist/7/index.html');
-    const homeOut  = join(root, 'dist/7/home.html');
+    const homeOut = join(root, 'dist/7/home.html');
 
     // 1) Both HTML output files exist on disk — proves the `entry: { index, home }`
     //    object got correctly handed off to rolldownOptions.input.
@@ -145,7 +144,7 @@ describe('vite-plugin-view example configs', () => {
     expect(existsSync(homeOut), 'dist/7/home.html must exist').toBe(true);
 
     const indexHtml = read('dist/7/index.html');
-    const homeHtml  = read('dist/7/home.html');
+    const homeHtml = read('dist/7/home.html');
 
     // 2) Index page renders the items list (engineOptions merged for the MPA).
     expect(indexHtml).toContain('EJS Example');
@@ -176,10 +175,14 @@ describe('vite-plugin-view example configs', () => {
 
     // No .html files should be produced in template mode
     // template 模式下不应产出 .html 文件
-    expect(existsSync(
-      join(root, 'dist/8/delegate.html')), 'dist/8/delegate.html must NOT exist in template mode').toBe(false);
-    expect(existsSync(
-      join(root, 'dist/8/delegateHome.html')), 'dist/8/delegateHome.html must NOT exist in template mode').toBe(false);
+    expect(
+      existsSync(join(root, 'dist/8/delegate.html')),
+      'dist/8/delegate.html must NOT exist in template mode',
+    ).toBe(false);
+    expect(
+      existsSync(join(root, 'dist/8/delegateHome.html')),
+      'dist/8/delegateHome.html must NOT exist in template mode',
+    ).toBe(false);
 
     const delegateTemplate = read('dist/8/delegate.ejs');
     const delegateHomeTemplate = read('dist/8/delegateHome.ejs');
@@ -240,9 +243,9 @@ describe('vite-plugin-view example configs', () => {
     // strategy.build: 'both' must emit BOTH file types at the same time
     // strategy.build: 'both' 必须同时产出两种文件类型
     const indexHtml = join(root, 'dist/9/index.html');
-    const homeHtml  = join(root, 'dist/9/home.html');
-    const indexEjs  = join(root, 'dist/9/index.ejs');
-    const homeEjs   = join(root, 'dist/9/home.ejs');
+    const homeHtml = join(root, 'dist/9/home.html');
+    const indexEjs = join(root, 'dist/9/index.ejs');
+    const homeEjs = join(root, 'dist/9/home.ejs');
 
     expect(existsSync(indexHtml), 'dist/9/index.html must exist (both mode)').toBe(true);
     expect(existsSync(homeHtml), 'dist/9/home.html must exist (both mode)').toBe(true);
@@ -252,7 +255,7 @@ describe('vite-plugin-view example configs', () => {
     // 1) Compiled .html files: engineOptions rendered (no leftover EJS syntax)
     //    编译后的 .html：engineOptions 已被渲染，不应残留 EJS 语法
     const indexHtmlSrc = read('dist/9/index.html');
-    const homeHtmlSrc  = read('dist/9/home.html');
+    const homeHtmlSrc = read('dist/9/home.html');
     expect(indexHtmlSrc).toContain('EJS Build Both Example');
     expect(indexHtmlSrc).toContain('<li>One</li>');
     expect(indexHtmlSrc).toContain('<li>Two</li>');
@@ -265,7 +268,7 @@ describe('vite-plugin-view example configs', () => {
     // 2) Original .ejs template files: syntax preserved + asset tags injected
     //    原始 .ejs 模板文件：保留语法 + 注入了资源标签
     const indexTpl = read('dist/9/index.ejs');
-    const homeTpl  = read('dist/9/home.ejs');
+    const homeTpl = read('dist/9/home.ejs');
     expect(indexTpl).toContain('<%= title %>');
     expect(indexTpl).toContain('<% items.forEach(function(item)');
     expect(homeTpl).toContain('<%= pageTitle %>');
@@ -307,20 +310,24 @@ describe('vite-plugin-view example configs', () => {
     // Dedicated -pl.ejs templates are emitted; no .html is produced
     // 产出专用的 -pl.ejs 模板文件；不产出 .html
     const indexEjs = join(root, 'dist/10/index-pl.ejs');
-    const homeEjs  = join(root, 'dist/10/home-pl.ejs');
+    const homeEjs = join(root, 'dist/10/home-pl.ejs');
     expect(existsSync(indexEjs), 'dist/10/index-pl.ejs must exist').toBe(true);
     expect(existsSync(homeEjs), 'dist/10/home-pl.ejs must exist').toBe(true);
-    expect(existsSync(
-      join(root, 'dist/10/index-pl.html')), 'dist/10/index-pl.html must NOT exist (template build mode)').toBe(false);
-    expect(existsSync(
-      join(root, 'dist/10/home-pl.html')), 'dist/10/home-pl.html must NOT exist (template build mode)').toBe(false);
     expect(
-      existsSync(
-        join(root,
-          'dist/10/index.html')), 'dist/10/index.html must NOT exist (entry keys map to -pl.ejs names)').toBe(false);
+      existsSync(join(root, 'dist/10/index-pl.html')),
+      'dist/10/index-pl.html must NOT exist (template build mode)',
+    ).toBe(false);
+    expect(
+      existsSync(join(root, 'dist/10/home-pl.html')),
+      'dist/10/home-pl.html must NOT exist (template build mode)',
+    ).toBe(false);
+    expect(
+      existsSync(join(root, 'dist/10/index.html')),
+      'dist/10/index.html must NOT exist (entry keys map to -pl.ejs names)',
+    ).toBe(false);
 
     const indexTpl = read('dist/10/index-pl.ejs');
-    const homeTpl  = read('dist/10/home-pl.ejs');
+    const homeTpl = read('dist/10/home-pl.ejs');
 
     // Placeholder string itself must be gone (replaced by the actual tags)
     // 占位符字符串本身必须消失（被真实标签替换了）
@@ -353,7 +360,9 @@ describe('vite-plugin-view example configs', () => {
     //   如果标签被错误地注入在 </head> 前而非占位符位置，
     //   meta 会出现在 crossorigin 属性之前，此正则就会失败。
     expect(indexTpl).toMatch(/crossorigin[\s\S]*placeholder-marker" content="after-vite-assets"/);
-    expect(homeTpl).toMatch(/crossorigin[\s\S]*placeholder-marker" content="home-after-vite-assets"/);
+    expect(homeTpl).toMatch(
+      /crossorigin[\s\S]*placeholder-marker" content="home-after-vite-assets"/,
+    );
   }, 60000);
 
   it('config 11: Pug + build template + injectPlaceholder — HTML tags converted to Pug syntax, inserted at placeholder', async () => {
@@ -362,14 +371,20 @@ describe('vite-plugin-view example configs', () => {
     // Template files emitted; no .html (template mode)
     // 产出模板文件；不产出 .html（template 模式）
     const indexPug = join(root, 'dist/11/index-pl.pug');
-    const homePug  = join(root, 'dist/11/home-pl.pug');
+    const homePug = join(root, 'dist/11/home-pl.pug');
     expect(existsSync(indexPug), 'dist/11/index-pl.pug must exist').toBe(true);
     expect(existsSync(homePug), 'dist/11/home-pl.pug must exist').toBe(true);
-    expect(existsSync(join(root, 'dist/11/index-pl.html')), 'dist/11/index-pl.html must NOT exist (Pug template mode)').toBe(false);
-    expect(existsSync(join(root, 'dist/11/home-pl.html')), 'dist/11/home-pl.html must NOT exist (Pug template mode)').toBe(false);
+    expect(
+      existsSync(join(root, 'dist/11/index-pl.html')),
+      'dist/11/index-pl.html must NOT exist (Pug template mode)',
+    ).toBe(false);
+    expect(
+      existsSync(join(root, 'dist/11/home-pl.html')),
+      'dist/11/home-pl.html must NOT exist (Pug template mode)',
+    ).toBe(false);
 
     const idx = read('dist/11/index-pl.pug');
-    const hm  = read('dist/11/home-pl.pug');
+    const hm = read('dist/11/home-pl.pug');
 
     // Placeholder itself must have been replaced (not present in output)
     // 占位符本身必须已被替换（输出中不再出现）
@@ -409,22 +424,32 @@ describe('vite-plugin-view example configs', () => {
     // 占位符位置断言：源码里占位符后紧跟的 marker meta，在输出中必须
     // 位于注入的 crossorigin 属性之后。Pug 的 marker 形式是
     //   meta(name="placeholder-marker" content="after-vite-assets-pug")
-    expect(idx).toMatch(/crossorigin, src=[\s\S]*placeholder-marker" content="after-vite-assets-pug"/);
-    expect(hm).toMatch(/crossorigin, src=[\s\S]*placeholder-marker" content="home-after-vite-assets-pug"/);
+    expect(idx).toMatch(
+      /crossorigin, src=[\s\S]*placeholder-marker" content="after-vite-assets-pug"/,
+    );
+    expect(hm).toMatch(
+      /crossorigin, src=[\s\S]*placeholder-marker" content="home-after-vite-assets-pug"/,
+    );
   }, 60000);
 
   it('config 12: Pug + build template WITHOUT injectPlaceholder — indent fallback inserts Pug syntax under head block', async () => {
     await build(12);
 
     const indexPug = join(root, 'dist/12/index.pug');
-    const homePug  = join(root, 'dist/12/home.pug');
+    const homePug = join(root, 'dist/12/home.pug');
     expect(existsSync(indexPug), 'dist/12/index.pug must exist').toBe(true);
     expect(existsSync(homePug), 'dist/12/home.pug must exist').toBe(true);
-    expect(existsSync(join(root, 'dist/12/index.html')), 'dist/12/index.html must NOT exist (Pug template mode)').toBe(false);
-    expect(existsSync(join(root, 'dist/12/home.html')), 'dist/12/home.html must NOT exist (Pug template mode)').toBe(false);
+    expect(
+      existsSync(join(root, 'dist/12/index.html')),
+      'dist/12/index.html must NOT exist (Pug template mode)',
+    ).toBe(false);
+    expect(
+      existsSync(join(root, 'dist/12/home.html')),
+      'dist/12/home.html must NOT exist (Pug template mode)',
+    ).toBe(false);
 
     const idxSrc = read('dist/12/index.pug');
-    const hmSrc  = read('dist/12/home.pug');
+    const hmSrc = read('dist/12/home.pug');
 
     // 1) Syntax preserved for backend re-render
     // 1) 保留语法供后端二次渲染
@@ -480,7 +505,9 @@ describe('vite-plugin-view example configs', () => {
     //    我们注入的 `script(type="module", …)` 行的**后面**。
     //    用正则要求在 4 空格缩进层级上 "crossorigin, src=" 出现在
     //    "meta(charset=\"UTF-8\")" 之前。
-    expect(idxSrc).toMatch(/script\(type="module", crossorigin, src=[\s\S]*meta\(charset="UTF-8"\)/);
+    expect(idxSrc).toMatch(
+      /script\(type="module", crossorigin, src=[\s\S]*meta\(charset="UTF-8"\)/,
+    );
 
     // 4) Same fallback check on home.pug: its head's first existing child is
     //    `meta(charset="UTF-8")` too.

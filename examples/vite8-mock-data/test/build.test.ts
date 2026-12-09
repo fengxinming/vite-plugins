@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild, runScript } from '../../shared/example-testkit';
 
@@ -22,16 +22,21 @@ const root = resolve(__dirname, '..');
 const dist = resolve(root, 'dist');
 
 async function jsonFetch(url: string, init?: RequestInit) {
-  const res = await fetch(url, {
-    ...(init ?? {}),
-    headers: { Accept: 'application/json', ...((init && init.headers) ?? {}) }
-  });
+  const headers = new Headers(init?.headers);
+
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+
+  // Headers 归一化后再传：init.headers 可能是对象、数组或 Headers 实例，
+  // 直接展开进对象会把数组形态变成下标键。
+  // Normalizing through Headers keeps object / tuple-array / Headers inputs all valid.
+  const res = await fetch(url, { ...init, headers });
   const text = await res.text();
   let data: any = null;
   try {
     data = text.length ? JSON.parse(text) : null;
-  }
-  catch {
+  } catch {
     throw new Error(`Not JSON (${res.status}): ${text.slice(0, 200)}`);
   }
   return { res, data };
@@ -57,7 +62,6 @@ function readBundleJs(sub: string): string {
     .map((name) => readFileSync(resolve(assets, name), 'utf-8'))
     .join('\n');
 }
-
 
 describe('build smoke (real `vite build` CLI)', () => {
   for (const n of [1, 2, 3, 4, 5, 6, 7]) {
@@ -98,11 +102,10 @@ describe('dev server: mock endpoints serve correct data (real `vite` CLI)', () =
       const created = await jsonFetch(`${handle.baseUrl}/api/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Charlie', email: 'charlie@example.com' })
+        body: JSON.stringify({ name: 'Charlie', email: 'charlie@example.com' }),
       });
       expect(created.data).toMatchObject({ id: 3, name: 'Charlie', email: 'charlie@example.com' });
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -119,14 +122,13 @@ describe('dev server: mock endpoints serve correct data (real `vite` CLI)', () =
       const updated = await jsonFetch(`${handle.baseUrl}/api/users/2`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Bobby', age: 30 })
+        body: JSON.stringify({ name: 'Bobby', age: 30 }),
       });
       expect(updated.data).toMatchObject({ id: 2, name: 'Bobby', age: 30, updated: true });
 
       const deleted = await jsonFetch(`${handle.baseUrl}/api/users/1`, { method: 'DELETE' });
       expect(deleted.data).toMatchObject({ id: 1, deleted: true });
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -143,7 +145,7 @@ describe('dev server: mock endpoints serve correct data (real `vite` CLI)', () =
       const echo = await jsonFetch(`${handle.baseUrl}/api/echo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
       expect(echo.data).toEqual(payload);
 
@@ -158,12 +160,16 @@ describe('dev server: mock endpoints serve correct data (real `vite` CLI)', () =
       expect(nil.data).toBe(null);
 
       expect((await jsonFetch(`${handle.baseUrl}/api/arr`)).data).toEqual([1, 2, 3]);
-      expect((await jsonFetch(`${handle.baseUrl}/api/obj`)).data).toEqual({ data: { nested: true } });
-      expect((await jsonFetch(`${handle.baseUrl}/api/wrap`)).data).toEqual({ code: 0, data: { ok: true } });
+      expect((await jsonFetch(`${handle.baseUrl}/api/obj`)).data).toEqual({
+        data: { nested: true },
+      });
+      expect((await jsonFetch(`${handle.baseUrl}/api/wrap`)).data).toEqual({
+        code: 0,
+        data: { ok: true },
+      });
 
       expect((await jsonFetch(`${handle.baseUrl}/api/fn`)).data).toEqual({ via: 'top-level-fn' });
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -181,8 +187,7 @@ describe('dev server: mock endpoints serve correct data (real `vite` CLI)', () =
       const nf = await fetch(`${handle.baseUrl}/no/such/mock`);
       expect(nf.status).toBe(200);
       expect(nf.headers.get('content-type') ?? '').toContain('text/html');
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -209,21 +214,20 @@ describe('dev server: mock endpoints serve correct data (real `vite` CLI)', () =
       const small = await jsonFetch(`${handle.baseUrl}/api/echo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ a: 1 })
+        body: JSON.stringify({ a: 1 }),
       });
       expect(small.data).toEqual({ echo: { a: 1 } });
 
       const big = await fetch(`${handle.baseUrl}/api/echo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ a: 123456789, b: 'overflow' })
+        body: JSON.stringify({ a: 123456789, b: 'overflow' }),
       });
       expect(big.status).toBe(413);
 
       // 自定义 cacheDir 必须由本次 dev 启动创建（上面已先删掉）。
       expect(existsSync(cacheDir)).toBe(true);
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -250,8 +254,7 @@ describe('regression: pages/modules go through Vite, not fastify/static hijack (
 
       const list = await jsonFetch(`${handle.baseUrl}/api/users`);
       expect(list.data).toHaveLength(2);
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -304,8 +307,7 @@ describe('dual-framework: React .tsx + Vue .vue transpile via Vite, mock coexist
       const list = await jsonFetch(`${handle.baseUrl}/api/users`);
       expect(list.res.ok).toBe(true);
       expect(list.data).toHaveLength(2);
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -323,8 +325,7 @@ describe('isAfter: true (config 7) — plugin boots, pages served by Vite (mock-
 
       // 说明：Vite 8 下 isAfter: true 时 GET/POST 形式的 mock 路由会被 SPA fallback
       // 拦截，属于已知固有限制，故本用例只验证 isAfter: true 不破坏页面服务、插件可正常启动。
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -352,8 +353,7 @@ describe('base: 显式 base（config 9）/ 兜底 base（config 10）/ 前端开
       const miss = await fetch(`${origin}/api/users`);
       expect(miss.status).toBe(404);
       expect(await miss.text()).not.toContain('Alice');
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -372,8 +372,7 @@ describe('base: 显式 base（config 9）/ 兜底 base（config 10）/ 前端开
 
       const one = await jsonFetch(`${origin}/app/api/users/1`);
       expect(one.data).toMatchObject({ id: 1, name: 'Alice' });
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -387,8 +386,7 @@ describe('base: 显式 base（config 9）/ 兜底 base（config 10）/ 前端开
       expect(list.res.ok).toBe(true);
       expect(list.data).toHaveLength(2);
       expect(list.data[0]).toMatchObject({ id: 1, name: 'Alice', email: 'alice@example.com' });
-    }
-    finally {
+    } finally {
       await handle.close();
     }
   }, 60000);
@@ -424,7 +422,9 @@ describe('base: 显式 base（config 9）/ 兜底 base（config 10）/ 前端开
     // 产物里的静态页面真的引用了 mock chunk，而不是一个没人加载的孤立入口
     for (const sub of ['9', '10']) {
       const html = readFileSync(resolve(dist, sub, 'mock-client.html'), 'utf-8');
-      expect(html, `dist/${sub}/mock-client.html 没有引用 mockClient chunk`).toContain('mockClient-');
+      expect(html, `dist/${sub}/mock-client.html 没有引用 mockClient chunk`).toContain(
+        'mockClient-',
+      );
     }
   }, 120000);
 

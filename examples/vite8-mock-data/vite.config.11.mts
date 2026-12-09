@@ -27,8 +27,8 @@ export default defineConfig({
   plugins: [
     pluginMockData({
       routes: './mock',
-      mockIn: 'build'
-    })
+      mockIn: 'build',
+    }),
   ],
   build: {
     outDir: 'dist/11',
@@ -36,14 +36,11 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         main: resolve(root, 'index.html'),
-        mockClient: resolve(root, 'mock-client.html')
-      }
-    }
+        mockClient: resolve(root, 'mock-client.html'),
+      },
+    },
   },
   test: {
-    dir: './test/',
-    include: [
-      'no-client-mock.test.ts'
-    ]
-  }
+    include: ['test/no-client-mock.test.ts'],
+  },
 });

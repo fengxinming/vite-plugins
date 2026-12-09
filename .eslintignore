@@ -1,8 +1,0 @@
-*.sh
-node_modules
-logs
-dist
-gh-pages
-coverage
-LICENSE
-README.md

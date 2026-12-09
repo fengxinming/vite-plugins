@@ -1,6 +1,6 @@
 import { EOL } from 'node:os';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { handleExport, makeESModuleCode, rebuildInput, spliceCode } from '../../src/common';
 
@@ -66,8 +66,8 @@ describe('common/spliceCode', () => {
       // Each file becomes a re-export of its default under the file's basename.
       // 每个文件以其文件名为别名重新导出其 default。
       expect(code).toBe(
-        `export { default as Foo } from './Foo';${EOL}`
-        + `export { default as Bar } from './Bar';${EOL}`,
+        `export { default as Foo } from './Foo';${EOL}` +
+          `export { default as Bar } from './Bar';${EOL}`,
       );
     });
 
@@ -76,11 +76,7 @@ describe('common/spliceCode', () => {
       // path becomes './components/Name'.
       // 文件在 /fake/src/components，目标在 /fake/src → 相对路径变成
       // './components/Name'。
-      const code = spliceCode(
-        ['/fake/src/components/Button.ts'],
-        '/fake/src/index.ts',
-        'named',
-      );
+      const code = spliceCode(['/fake/src/components/Button.ts'], '/fake/src/index.ts', 'named');
       expect(code).toBe(`export { default as Button } from './components/Button';${EOL}`);
     });
   });
@@ -92,9 +88,9 @@ describe('common/spliceCode', () => {
       // single default object aggregating them.
       // default 模式：把每个模块作为命名绑定 import，再聚合成一个 default 对象导出。
       expect(code).toBe(
-        `import Foo from './Foo';${EOL}`
-        + `import Bar from './Bar';${EOL}`
-        + `export default { Foo, Bar };${EOL}`,
+        `import Foo from './Foo';${EOL}` +
+          `import Bar from './Bar';${EOL}` +
+          `export default { Foo, Bar };${EOL}`,
       );
     });
   });
@@ -107,9 +103,9 @@ describe('common/spliceCode', () => {
       // both 模式 = 命名导出 + default 对象，调用方既可 `import { Foo }`
       // 也可 `import Lib from '...'` 后 `Lib.Foo`。
       expect(code).toBe(
-        `import Foo from './Foo';${EOL}`
-        + `export { Foo };${EOL}`
-        + `export default { Foo };${EOL}`,
+        `import Foo from './Foo';${EOL}` +
+          `export { Foo };${EOL}` +
+          `export default { Foo };${EOL}`,
       );
     });
   });
@@ -121,10 +117,7 @@ describe('common/spliceCode', () => {
       // sources export many members that should be flat-re-exported.
       // all 模式把每个模块的所有命名导出都转发出去——适合源模块导出很多成员、
       // 需要扁平再导出的场景。
-      expect(code).toBe(
-        `export * from './Foo';${EOL}`
-        + `export * from './Bar';${EOL}`,
-      );
+      expect(code).toBe(`export * from './Foo';${EOL}` + `export * from './Bar';${EOL}`);
     });
   });
 
@@ -134,10 +127,7 @@ describe('common/spliceCode', () => {
       // `none` mode = import for side effects only, plus `export {}` to keep
       // the file a valid ESM module.
       // none 模式 = 仅 import 副作用，再加 `export {}` 让文件仍是合法 ESM。
-      expect(code).toBe(
-        `import './Foo';${EOL}`
-        + `export {};${EOL}`,
-      );
+      expect(code).toBe(`import './Foo';${EOL}` + `export {};${EOL}`);
     });
   });
 
@@ -146,10 +136,12 @@ describe('common/spliceCode', () => {
     // 用户拿到的是没有任何导出的包，排查成本极高。
     // A typo must fail fast: the old implementation returned '' and produced a package
     // that exports nothing while the build still "succeeded".
-    expect(() => spliceCode([file('Foo')], file('index'), 'totally-unknown'))
-      .toThrow(/Invalid `exports` value: 'totally-unknown'/);
-    expect(() => spliceCode([file('Foo')], file('index'), 'totally-unknown'))
-      .toThrow(/named, default, both, all, none/);
+    expect(() => spliceCode([file('Foo')], file('index'), 'totally-unknown')).toThrow(
+      /Invalid `exports` value: 'totally-unknown'/,
+    );
+    expect(() => spliceCode([file('Foo')], file('index'), 'totally-unknown')).toThrow(
+      /named, default, both, all, none/,
+    );
   });
 
   it('honours a function-shape nameExport when building the export name', () => {
@@ -157,12 +149,7 @@ describe('common/spliceCode', () => {
     // users can rewrite per-file export names (e.g. prefix by directory).
     // nameExport 回调在 spliceCode 内透传给 handleExport，用户可改写每个文件
     // 的导出名（如按目录加前缀）。
-    const code = spliceCode(
-      [file('Foo')],
-      file('index'),
-      'named',
-      (name: string) => `__${name}`,
-    );
+    const code = spliceCode([file('Foo')], file('index'), 'named', (name: string) => `__${name}`);
     expect(code).toBe(`export { default as __Foo } from './Foo';${EOL}`);
   });
 });
@@ -183,7 +170,7 @@ describe('common/makeESModuleCode', () => {
     // the generated body; a string return replaces the code entirely.
     // beforeWrite 是加 header/banner 或改写生成体的逃生口；返回字符串会整体替换。
     const code = makeESModuleCode([file('Foo')], file('index'), {
-      beforeWrite: (c: string) => `// banner\n${c}`
+      beforeWrite: (c: string) => `// banner\n${c}`,
     });
     expect(code).toBe(`// banner\nexport { default as Foo } from './Foo';${EOL}`);
   });
@@ -193,7 +180,7 @@ describe('common/makeESModuleCode', () => {
     // rewrite" → keep the generated code as-is.
     // 返回非字符串（如 null/undefined）表示「只检查不改写」→ 保留生成代码。
     const code = makeESModuleCode([file('Foo')], file('index'), {
-      beforeWrite: () => null
+      beforeWrite: () => null,
     });
     expect(code).toBe(`export { default as Foo } from './Foo';${EOL}`);
   });
@@ -223,7 +210,7 @@ describe('common/rebuildInput', () => {
     expect(result).toEqual({
       app: 'src/app.ts',
       Foo: '/abs/Foo.ts',
-      Bar: '/abs/Bar.ts'
+      Bar: '/abs/Bar.ts',
     });
   });
 
@@ -238,7 +225,7 @@ describe('common/rebuildInput', () => {
     expect(result).not.toBe(input);
     expect(result).toEqual({
       app: 'src/app.ts',
-      Foo: '/abs/Foo.ts'
+      Foo: '/abs/Foo.ts',
     });
     expect(input).toEqual({ app: 'src/app.ts' });
   });

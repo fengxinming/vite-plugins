@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
-import { shared } from './shared.mts'
+
 import { en } from './en.mts'
+import { shared } from './shared.mts'
 import { zh } from './zh.mts'
 
 export default defineConfig({

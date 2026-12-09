@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 /**
  * 客户端 axios adapter 的 `base` 前缀集成测试（config 9：插件显式 base:'/app'）。
@@ -60,13 +60,13 @@ describe('axios adapter with base prefix (config 9: base="/app")', () => {
   it('unprefixed /api/users → 404 (base is baked into the route table, not optional)', async () => {
     // 路由表里只有 /app/api/users，未带前缀的请求不得命中。
     await expect(api.get('/api/users')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
   it('unprefixed /api/users/:id → 404 (prefix applies to dynamic routes too)', async () => {
     await expect(api.get('/api/users/1')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 

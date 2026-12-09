@@ -3,6 +3,12 @@
 ## TypeScript 定义
 
 ```ts
+import type { ConfigEnv, UserConfig } from 'vite';
+import type { InlineConfig as TsdownConfig } from 'tsdown';
+import type { LogLevel } from 'vp-runtime-helper';
+
+export type { LogLevel };
+
 export type NameExport = (name: string, filePath: string) => string;
 
 export interface Options {
@@ -84,10 +90,19 @@ export interface Options {
   enableBanner?: boolean;
 
   /**
-   * Whether to generate d.ts file
+   * Whether to generate d.ts files; an object is used as tsdown options.
    *
-   * 是否生成 d.ts 文件
+   * 是否生成 d.ts 文件；传对象时按 tsdown 的 `InlineConfig` 处理。
+   *
+   * 声明由 tsdown 在打包结束后单独生成。对象形式会展开进 tsdown 顶层配置，
+   * 因此除插件接管或钉死的 `entry` / `outExtensions` / `dts.dtsOnly` / `cwd` / `outDir` /
+   * `format` / `unbundle` / `clean` 外，其余选项都可传，例如 `tsconfig`、`external`、
+   * `dts.first`；被钉死的键以插件值为准，传了同名键不生效。
+   * `vite-plugin-dts` 时代的 `include` / `entryRoot` / `afterBuild` 等选项不再生效：
+   * 入口只认 `entry`，声明根目录由源文件与组合入口的公共父目录推导。
+   *
+   * 例：`dts: { tsconfig: './tsconfig.dts.json' }`
    */
-  dts?: boolean | DtsPluginOptions;
+  dts?: boolean | TsdownConfig;
 }
 ```

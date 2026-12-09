@@ -1,0 +1,73 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/coverage/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**"
+  ],
+  "options": {
+    "typeAware": true,
+    "typeCheck": false
+  },
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "import",
+    "promise",
+    "vitest"
+  ],
+  "jsPlugins": [
+    "eslint-plugin-simple-import-sort"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "simple-import-sort/imports": "error",
+    "simple-import-sort/exports": "error",
+    "no-underscore-dangle": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "import/no-unassigned-import": "off",
+    "import/no-named-as-default": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "no-unused-expressions": [
+      "error",
+      {
+        "allowShortCircuit": true,
+        "allowTernary": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.spec.ts",
+        "**/test/**",
+        "**/benchmark/**"
+      ],
+      "rules": {
+        "unicorn/no-thenable": "off",
+        "no-extend-native": "off",
+        "typescript/unbound-method": "off",
+        "vitest/no-commented-out-tests": "off",
+        "vitest/no-conditional-expect": "off",
+        "vitest/require-to-throw-message": "off",
+        "vitest/require-mock-type-parameters": "off"
+      }
+    },
+    {
+      "files": [
+        "examples/**"
+      ],
+      "env": {
+        "browser": true
+      }
+    }
+  ]
+}

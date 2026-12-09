@@ -22,7 +22,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, parse, relative, resolve, sep } from 'node:path';
 
 import { camelize } from 'camel-kit';
-import type { InputOption } from 'rolldown';
+import type { Rolldown } from 'vite';
 
 import type { CombineCodeOptions, NameExport } from './types';
 
@@ -56,7 +56,7 @@ const EOL = '\n';
 const DECLARATION_EXTENSIONS: Record<string, string> = {
   '.js': '.d.ts',
   '.mjs': '.d.mts',
-  '.cjs': '.d.cts'
+  '.cjs': '.d.cts',
 };
 const DECLARATION_SUFFIXES = Object.values(DECLARATION_EXTENSIONS);
 
@@ -73,7 +73,11 @@ const DECLARATION_SUFFIXES = Object.values(DECLARATION_EXTENSIONS);
  *                     - true:            camelize (my-util -> myUtil)
  *                     - function:        custom fn (name, filePath) => string
  */
-export function handleExport(name: string, filePath: string, nameExport?: NameExport | boolean): string {
+export function handleExport(
+  name: string,
+  filePath: string,
+  nameExport?: NameExport | boolean,
+): string {
   if (nameExport) {
     switch (typeof nameExport) {
       case 'boolean':
@@ -105,7 +109,7 @@ export function spliceCode(
   files: string[],
   target: string,
   exportsType: string,
-  nameExport?: NameExport | boolean
+  nameExport?: NameExport | boolean,
 ): string {
   const importDeclare: string[] = [];
   const exportNames: string[] = [];
@@ -117,7 +121,7 @@ export function spliceCode(
       },
       end(code: string) {
         return code;
-      }
+      },
     },
     default: {
       collect(exportName: string, relativePath: string) {
@@ -126,7 +130,7 @@ export function spliceCode(
       },
       end(code: string) {
         return `${code}export default { ${exportNames.join(', ')} };${EOL}`;
-      }
+      },
     },
     both: {
       collect(exportName: string, relativePath: string) {
@@ -136,7 +140,7 @@ export function spliceCode(
       end(code: string) {
         code += `export { ${exportNames.join(', ')} };${EOL}`;
         return `${code}export default { ${exportNames.join(', ')} };${EOL}`;
-      }
+      },
     },
     all: {
       collect(exportName: string, relativePath: string) {
@@ -144,7 +148,7 @@ export function spliceCode(
       },
       end(code: string) {
         return code;
-      }
+      },
     },
     none: {
       collect(exportName: string, relativePath: string) {
@@ -152,8 +156,8 @@ export function spliceCode(
       },
       end(code: string) {
         return `${code}export {};${EOL}`;
-      }
-    }
+      },
+    },
   };
 
   const fns = handles[exportsType];
@@ -165,7 +169,7 @@ export function spliceCode(
      * empty entry, the build "succeeded", and users got a package exporting nothing.
      */
     throw new Error(
-      `Invalid \`exports\` value: '${exportsType}'. Expected one of: ${Object.keys(handles).join(', ')}.`
+      `Invalid \`exports\` value: '${exportsType}'. Expected one of: ${Object.keys(handles).join(', ')}.`,
     );
   }
 
@@ -191,6 +195,33 @@ export function spliceCode(
 }
 
 /*
+ * applyBeforeWrite — 在拼接代码之后执行用户的 beforeWrite 钩子
+ * applyBeforeWrite — Runs the user's beforeWrite hook right after the spliced code
+ *
+ * 单独拆出来的原因：拼接（spliceCode）是纯函数、可以缓存，beforeWrite 是任意用户函数、
+ * 不进缓存。调用方拿到缓存的拼接结果后，每次都用这个函数补上 beforeWrite，
+ * 这样"调用几次就跑几次"，而不是被冻进一次性的渲染结果里。
+ * Split out on purpose: spliceCode is pure and cacheable, beforeWrite is arbitrary user code and
+ * is never cached. Callers apply it to the cached splice output on every render.
+ *
+ * @param code   拼接后的代码 / The spliced code
+ * @param beforeWrite 用户钩子；返回非字符串时保留原代码 / User hook; non-string return keeps input
+ *
+ * @returns      改写后的代码 / The rewritten code
+ */
+export function applyBeforeWrite(
+  code: string,
+  beforeWrite?: CombineCodeOptions['beforeWrite'],
+): string {
+  if (typeof beforeWrite !== 'function') {
+    return code;
+  }
+
+  const next = beforeWrite(code);
+  return typeof next === 'string' ? next : code;
+}
+
+/*
  * makeESModuleCode — 封装 spliceCode，并支持 beforeWrite 钩子供用户二次改写
  * makeESModuleCode — Wraps spliceCode with an optional beforeWrite hook
  *
@@ -204,20 +235,12 @@ export function spliceCode(
 export function makeESModuleCode(
   files: string[],
   absTarget: string,
-  opts: CombineCodeOptions
+  opts: CombineCodeOptions,
 ): string {
-  const exportsType = opts.exports || 'named';
-  const { nameExport, beforeWrite } = opts;
-
-  let mainCode = spliceCode(files, absTarget, exportsType, nameExport);
-
-  if (typeof beforeWrite === 'function') {
-    const code = beforeWrite(mainCode);
-    if (typeof code === 'string') {
-      mainCode = code;
-    }
-  }
-  return mainCode;
+  return applyBeforeWrite(
+    spliceCode(files, absTarget, opts.exports || 'named', opts.nameExport),
+    opts.beforeWrite
+  );
 }
 
 /*
@@ -232,26 +255,30 @@ export function makeESModuleCode(
  * 设计：三种合法形式都保留用户原始值的 key 与顺序，只做追加。
  * Design: preserves the keys and order of all three valid forms, only appending.
  */
-export function rebuildInput(input: InputOption | undefined, files: string[]): InputOption {
+export function rebuildInput(
+  input: Rolldown.InputOption | undefined,
+  files: string[],
+): Rolldown.InputOption {
   const whatType = typeof input;
   if (whatType === 'string') {
     return [input as string].concat(files);
-  }
-  else if (Array.isArray(input)) {
+  } else if (Array.isArray(input)) {
     return input.concat(files);
-  }
-  else if (whatType === 'object' && input !== null) {
+  } else if (whatType === 'object' && input !== null) {
     /*
      * 先浅拷贝再追加：入参是用户 vite 配置里的对象，原地塞 key 会污染用户配置，
      * 后续插件读到的 lib.entry 已经不是他写的那份。
      * Shallow-copy before appending: the argument is the user's own config object, and
      * mutating it means later plugins see a lib.entry the user never wrote.
      */
-    return files.reduce((prev, cur) => {
-      const obj = parse(cur);
-      prev[obj.name] = cur;
-      return prev;
-    }, { ...(input as Record<string, string>) });
+    return files.reduce(
+      (prev, cur) => {
+        const obj = parse(cur);
+        prev[obj.name] = cur;
+        return prev;
+      },
+      { ...(input as Record<string, string>) },
+    );
   }
   return files;
 }
@@ -265,7 +292,7 @@ export function rebuildInput(input: InputOption | undefined, files: string[]): I
  * Why: In app mode we must append one entry instead of replacing the whole input, and
  *      string/array forms cannot carry a key, so a plain concat loses the name.
  */
-function normalizeInput(input: InputOption | undefined): Record<string, string> {
+function normalizeInput(input: Rolldown.InputOption | undefined): Record<string, string> {
   if (!input) {
     return {};
   }
@@ -290,13 +317,17 @@ function normalizeInput(input: InputOption | undefined): Record<string, string> 
  * Used in app mode: writing build.lib.entry would force a library build and drop index.html,
  * so we append into input instead. Returns a new object and never mutates the argument.
  */
-export function appendEntry(input: InputOption | undefined, alias: string, file: string): InputOption {
+export function appendEntry(
+  input: Rolldown.InputOption | undefined,
+  alias: string,
+  file: string,
+): Rolldown.InputOption {
   const normalized = normalizeInput(input);
   const existing = normalized[alias];
 
   if (existing && resolve(existing) !== resolve(file)) {
     throw new Error(
-      `Entry name '${alias}' is already used by '${existing}' and conflicts with '${file}'.`
+      `Entry name '${alias}' is already used by '${existing}' and conflicts with '${file}'.`,
     );
   }
 
@@ -397,9 +428,9 @@ export function syncDeclarations(outDir: string): string[] {
     const separator = key.lastIndexOf(sep);
     const dir = key.slice(0, separator);
     const stem = key.slice(separator + sep.length);
-    const source = DECLARATION_SUFFIXES
-      .map((suffix) => declarations.get(suffix))
-      .find((file): file is string => Boolean(file));
+    const source = DECLARATION_SUFFIXES.map((suffix) => declarations.get(suffix)).find(
+      (file): file is string => Boolean(file),
+    );
 
     if (!source) {
       continue;

@@ -139,3 +139,7 @@ dist
 
 .npmrc
 .workbuddy/
+.pnpm-store/
+
+# examples 的构建输出（vite-plugin-cp 等示例会往 deploy/ 落产物）
+examples/*/deploy/

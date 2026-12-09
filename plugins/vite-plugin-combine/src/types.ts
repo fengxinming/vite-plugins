@@ -1,5 +1,5 @@
+import type { InlineConfig as TsdownConfig } from 'tsdown';
 import type { ConfigEnv, UserConfig } from 'vite';
-import type { PluginOptions as DtsPluginOptions } from 'vite-plugin-dts';
 import type { LogLevel } from 'vp-runtime-helper';
 
 export type { LogLevel };
@@ -85,11 +85,29 @@ export interface Options {
   enableBanner?: boolean;
 
   /**
-   * Whether to generate d.ts file
+   * Whether to generate d.ts files; an object is used as tsdown options.
    *
-   * 是否生成 d.ts 文件
+   * 是否生成 d.ts 文件；传对象时按 tsdown 的 `InlineConfig` 处理。
+   *
+   * Declarations are emitted by tsdown as a separate pass after the bundle is written.
+   * The object form is spread into the tsdown top-level config, so every option except the
+   * ones the plugin pins or fills in (`entry` / `outExtensions` / `dts.dtsOnly` / `cwd` /
+   * `outDir` / `format` / `unbundle` / `clean`) can be passed, e.g. `tsconfig`, `external`,
+   * `dts.first`. Pinned keys win over the user value, so overriding them has no effect.
+   * Options written for `vite-plugin-dts` (`include` / `entryRoot` / `afterBuild` …) no longer
+   * apply: entries are read from `entry` only, and the declaration root is derived from the
+   * common parent of the sources and the combined entry.
+   *
+   * 声明由 tsdown 在打包结束后单独生成。对象形式会展开进 tsdown 顶层配置，
+   * 因此除插件接管或钉死的 `entry` / `outExtensions` / `dts.dtsOnly` / `cwd` / `outDir` /
+   * `format` / `unbundle` / `clean` 外，其余选项都可传，例如 `tsconfig`、`external`、
+   * `dts.first`；被钉死的键以插件值为准，传了同名键不生效。
+   * `vite-plugin-dts` 时代的 `include` / `entryRoot` / `afterBuild` 等选项不再生效：
+   * 入口只认 `entry`，声明根目录由源文件与组合入口的公共父目录推导。
+   *
+   * 例：`dts: { tsconfig: './tsconfig.dts.json' }`
    */
-  dts?: boolean | DtsPluginOptions;
+  dts?: boolean | TsdownConfig;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
 import { mockRoutes } from 'vite-plugin-mock-data/mock-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 /**
  * `mockIn: false` 关闭态（config 12）。

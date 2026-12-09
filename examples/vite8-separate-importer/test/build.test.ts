@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild } from '../../shared/example-testkit';
 
@@ -24,7 +24,6 @@ const dist = resolve(root, 'dist');
 function stripComments(code: string): string {
   return code.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 }
-
 
 describe('vite-plugin-separate-importer (real `vite build` CLI, verify dist)', () => {
   it('config 1: antd 拆分为 es 子路径 + style；cjs 产物替换为 lib 子路径', async () => {

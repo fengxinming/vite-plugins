@@ -1,6 +1,5 @@
-import { defineConfig } from 'vite';
-import dts from 'vite-plugin-dts';
 import pluginExternal from 'vite-plugin-external';
+import { defineConfig } from 'vite-plus';
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -17,19 +16,29 @@ export default defineConfig({
       // externalizeDeps 仅在 build 命令生效，把 vite 放这里既能避免打包进
       // 产物，又不会在 vitest 的 dev server 阶段把它标成 external
       // （否则 src/index.ts 里的 import { build } from 'vite' 会挂）。
-      externalizeDeps: ['vite']
+      externalizeDeps: ['vite'],
     }),
-    dts({
-      entryRoot: 'src',
-      include: 'src/**/*.ts'
-    })
   ],
   build: {
     lib: {
       entry: 'src/index.ts',
       formats: ['es'],
-      fileName: '[name]'
+      fileName: '[name]',
     },
-    minify: false
-  }
+    minify: false,
+  },
+
+  // JS 由 vp build 产出，pack 只负责生成声明
+  pack: {
+    entry: ['src/**/*.ts'],
+    format: 'esm',
+    unbundle: true,
+    clean: false,
+    target: 'esnext',
+    tsconfig: './tsconfig.dts.json',
+    outExtensions: () => ({ dts: '.d.ts' }),
+    // vite 的类型会牵出 esbuild 等内建声明，必须整体外部化，否则 tsrs 会去内联它们
+    deps: { neverBundle: [/^vite(\/|$)/, /^esbuild(\/|$)/, /^node:/] },
+    dts: { generator: 'tsrs', dtsOnly: true },
+  },
 });

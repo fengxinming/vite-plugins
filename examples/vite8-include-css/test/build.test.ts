@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild } from '../../shared/example-testkit';
 
@@ -27,10 +27,7 @@ function read(...segments: string[]) {
  * Collect every block, not just the first one.
  */
 function extractInlineCss(code: string): string {
-  const blocks = Array.from(
-    code.matchAll(/textContent\s*=\s*"([^"]*)"/g),
-    (match) => match[1]
-  );
+  const blocks = Array.from(code.matchAll(/textContent\s*=\s*"([^"]*)"/g), (match) => match[1]);
   return blocks.join('\n');
 }
 

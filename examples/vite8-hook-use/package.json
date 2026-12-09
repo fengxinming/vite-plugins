@@ -4,13 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build:1": "vite build --config vite.config.1.mts",
-    "test": "vitest run"
+    "build:1": "vp build --config vite.config.1.mts",
+    "test": "vp test --run"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^4.1.10",
-    "vite": "^8.0.0",
-    "vite-plugin-hook-use": "workspace:^",
-    "vitest": "^5.0.5"
+    "vite": "catalog:",
+    "vite-plugin-hook-use": "workspace:^"
   }
 }

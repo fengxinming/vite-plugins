@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import axios from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild } from '../../shared/example-testkit';
 
@@ -89,7 +89,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
     // 构建期未开启 ignoreTrailingSlash / caseSensitive=false，因此大小写敏感。
     // 大写路径不会命中小写路由，按未命中处理 → 404。
     await expect(api.get('/API/USERS/2')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
@@ -116,7 +116,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
     // 回归点：旧 delegate 实现会无限递归并抛 RangeError: Maximum call stack size exceeded。
     // 若仍递归，抛出的将是 RangeError（无 response.status），此处断言会失败。
     await expect(api.get('/api/unknown')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
@@ -124,7 +124,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
     // 默认 validateStatus 拒绝 404；显式放行后同一请求应兑现并带回状态码。
     await expect(api.get('/api/unknown')).rejects.toBeInstanceOf(axios.AxiosError);
     const res = await api.get('/api/unknown', {
-      validateStatus: (s: number) => s === 404
+      validateStatus: (s: number) => s === 404,
     });
     expect(res.status).toBe(404);
   });
