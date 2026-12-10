@@ -1,3 +1,5 @@
+import type { IncomingMessage } from 'node:http';
+
 import fastifyFormbody from '@fastify/formbody';
 import fastifyStatic from '@fastify/static';
 import type {
@@ -7,9 +9,8 @@ import type {
 } from 'fastify';
 import fastify from 'fastify';
 import { isObject } from 'is-what-type';
-import { ViteDevServer } from 'vite';
+import type { Connect, ViteDevServer } from 'vite';
 
-import { ViteRequest } from '../_types';
 import type { MockData, RouteConfig } from '../types';
 import { parseRouteKey } from './parseRouteKey';
 
@@ -72,6 +73,18 @@ export async function configureServer(
   cwd: string,
   base: string | undefined
 ) {
+  /*
+   * connect 的 next 回调要跨到 fastify 的 404 handler 里才能调用，但这个 handler 拿不到 next。
+   * 原来是把 next 挂在 `request.raw.__mockNext` 上：为了读写它得把 raw 断言成自定义的
+   * `ViteRequest`（IncomingMessage 的子类型），而那个对象不是用构造函数造出来的，
+   * 断言就是在撒谎。换成 WeakMap 后键仍是真正的 IncomingMessage，不需要任何断言。
+   *
+   * The connect `next` has to survive into fastify's 404 handler, which can't see it.
+   * Hanging it on `request.raw.__mockNext` forced a `ViteRequest` assertion on an object
+   * that was never constructed as one; a WeakMap keeps the honest IncomingMessage key.
+   */
+  const pendingNext = new WeakMap<IncomingMessage, Connect.NextFunction>();
+
   const app = fastify({ logger: false, ...fastifyOptions });
 
   void app.register(fastifyFormbody);
@@ -111,9 +124,8 @@ export async function configureServer(
   // Let unmatched requests fall through to Vite's middleware chain.
   app.setNotFoundHandler((request, reply) => {
     reply.hijack();
-    const raw = request.raw as ViteRequest;
-    const next = raw.__mockNext;
-    delete raw.__mockNext;
+    const next = pendingNext.get(request.raw);
+    pendingNext.delete(request.raw);
     next?.();
   });
 
@@ -130,7 +142,7 @@ export async function configureServer(
   await app.ready();
 
   server.middlewares.use((req, res, next) => {
-    (req as ViteRequest).__mockNext = next;
+    pendingNext.set(req, next);
     // app.routing(req, res);
     app.server.emit('request', req, res);
   });

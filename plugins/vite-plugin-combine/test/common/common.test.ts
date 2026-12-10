@@ -117,7 +117,7 @@ describe('common/spliceCode', () => {
       // sources export many members that should be flat-re-exported.
       // all 模式把每个模块的所有命名导出都转发出去——适合源模块导出很多成员、
       // 需要扁平再导出的场景。
-      expect(code).toBe(`export * from './Foo';${EOL}` + `export * from './Bar';${EOL}`);
+      expect(code).toBe(`export * from './Foo';${EOL}export * from './Bar';${EOL}`);
     });
   });
 
@@ -127,7 +127,7 @@ describe('common/spliceCode', () => {
       // `none` mode = import for side effects only, plus `export {}` to keep
       // the file a valid ESM module.
       // none 模式 = 仅 import 副作用，再加 `export {}` 让文件仍是合法 ESM。
-      expect(code).toBe(`import './Foo';${EOL}` + `export {};${EOL}`);
+      expect(code).toBe(`import './Foo';${EOL}export {};${EOL}`);
     });
   });
 

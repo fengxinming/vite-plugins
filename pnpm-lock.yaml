@@ -496,9 +496,6 @@ importers:
 
   plugins/vite-plugin-separate-importer:
     dependencies:
-      '@oxc-project/types':
-        specifier: ^0.146.0
-        version: 0.146.0
       es-module-lexer:
         specifier: ^3.0.4
         version: 3.0.5
@@ -506,6 +503,9 @@ importers:
         specifier: workspace:^
         version: link:../../packages/vp-runtime-helper
     devDependencies:
+      '@oxc-project/types':
+        specifier: ^0.161.0
+        version: 0.161.0
       vite:
         specifier: 'catalog:'
         version: '@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.4)(terser@5.51.4)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1)'
@@ -1136,9 +1136,6 @@ packages:
   '@oxc-project/runtime@0.161.0':
     resolution: {integrity: sha512-bK3QkFDrW8g9RW7AMzBdAMG9XIRDFEbyiH517AqIOEYcztlxuL3TdTPYb+wURmYn1EAmCGWRuqKAV8ZkrIM8VQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
-
-  '@oxc-project/types@0.146.0':
-    resolution: {integrity: sha512-XC0QsnnhVe7sLIWmYmdPw7x5P0h4W8vUU3Nv1ySgWXtvCz8NizoAEpGXA0sOYoJQV2Rl13LgURAHQ5cI5ILCSA==}
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
@@ -5889,8 +5886,6 @@ snapshots:
       fastq: 1.20.3
 
   '@oxc-project/runtime@0.161.0': {}
-
-  '@oxc-project/types@0.146.0': {}
 
   '@oxc-project/types@0.161.0': {}
 

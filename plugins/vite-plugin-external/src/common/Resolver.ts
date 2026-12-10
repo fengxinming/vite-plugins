@@ -132,7 +132,9 @@ function normalizeEsConfig(
   const exports = value.exports ?? 'auto';
   if (!ES_EXPORT_MODES.includes(exports)) {
     throw new ExternalError(
-      `externals '${libName}': unknown "exports" value '${String(exports)}'. `
+      // 模板字符串本身就会调用 String()，再包一层 String(...) 不改变任何东西；
+      // 而且这里 exports 已经被收窄到 never，套一层只是噪音。
+      `externals '${libName}': unknown "exports" value '${exports}'. `
       + `Expected one of: ${ES_EXPORT_MODES.join(', ')}.`,
     );
   }

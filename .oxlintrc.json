@@ -35,6 +35,7 @@
     "import/no-unassigned-import": "off",
     "import/no-named-as-default": "off",
     "typescript/no-unsafe-type-assertion": "off",
+    "typescript/consistent-return": "off",
     "no-unused-expressions": [
       "error",
       {

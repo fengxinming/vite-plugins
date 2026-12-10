@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { create } from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
 import { describe, expect, it } from 'vite-plus/test';
 
@@ -30,7 +30,7 @@ import { describe, expect, it } from 'vite-plus/test';
  */
 describe('axios adapter with base prefix (config 9: base="/app")', () => {
   /** 真实用法：无参 adapter 装进 axios 实例，类型由 axios 提供，无需任何 cast */
-  const api = axios.create({ adapter: createMockAdapter() });
+  const api = create({ adapter: createMockAdapter() });
 
   it('GET /app/api/users → prefixed route hits function handler', async () => {
     const res = await api.get('/app/api/users');
@@ -72,7 +72,7 @@ describe('axios adapter with base prefix (config 9: base="/app")', () => {
 
   it('axios baseURL "/app" is joined by getUri then matched against the prefixed table', async () => {
     // baseURL 与插件 base 同值：axios.getUri 拼出 /app/api/users 后命中前缀路由表。
-    const scoped = axios.create({ adapter: createMockAdapter(), baseURL: '/app' });
+    const scoped = create({ adapter: createMockAdapter(), baseURL: '/app' });
     const res = await scoped.get('/api/users');
     expect(Array.isArray(res.data)).toBe(true);
     expect(res.data.length).toBe(2);

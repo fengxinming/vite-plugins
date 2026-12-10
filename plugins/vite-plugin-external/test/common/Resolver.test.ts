@@ -201,10 +201,7 @@ describe('common/Resolver / stash', () => {
       const resolver = new Resolver(cacheDir);
 
       await resolver.stash('react', 'React');
-      // Mutate the file to a sentinel value — a second stash() must NOT
-      // overwrite it because the cache hit skips disk IO.
       // 把文件内容改成哨兵值——第二次 stash() 不应该再写磁盘。
-      const { writeFileSync } = await import('node:fs');
       const sentinelPath = (await resolver.stash('react', 'React')).stashPath;
       writeFileSync(sentinelPath, 'SENTINEL');
       await resolver.stash('react', 'React');

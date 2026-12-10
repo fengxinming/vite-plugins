@@ -7,7 +7,7 @@
  * isNumber({});  // false
  * ```
  */
-export default function isNumber<T = any>(value: T): boolean {
+export default function isNumber(value: unknown): boolean {
   // eslint-disable-next-line no-self-compare
   return typeof value === 'number' && value === value;
 }

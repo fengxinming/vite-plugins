@@ -48,7 +48,7 @@ async function doCopy(config: Target, cwd: string, globOptions: GlobOptions, cop
       return null;
     }
 
-    await Promise.all(matchedPaths.map((matchedPath: string) => {
+    await Promise.all(matchedPaths.map(async (matchedPath: string) => {
       let targetFileName: string;
       let destDir = dest;
 
@@ -63,11 +63,13 @@ async function doCopy(config: Target, cwd: string, globOptions: GlobOptions, cop
 
       const destPath = join(destDir, changeName(targetFileName, rename));
 
-      return cpFile(matchedPath, destPath, copyOptions).then(() => {
+      try {
+        await cpFile(matchedPath, destPath, copyOptions);
         logger.trace(`Copied "${matchedPath}" to "${destPath}".`);
-      }, (e) => {
+      }
+      catch (e) {
         logger.warn(`Could not copy "${matchedPath}" to "${destPath}".`, e);
-      });
+      }
     }));
   };
 

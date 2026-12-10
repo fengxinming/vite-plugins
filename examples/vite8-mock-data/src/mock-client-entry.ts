@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { create } from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
 
 /**
@@ -13,18 +13,20 @@ import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
  * 不在代码里写死带前缀的完整路径：带前缀的路径只由客户端运行时的 normalizeRoutes（withBase）
  * 拼出，静态产物里 `base` 与无前缀 route key 各自独立。
  */
-const api = axios.create({
+const api = create({
   adapter: createMockAdapter(),
-  baseURL: '/app'
+  baseURL: '/app',
 });
 
 const output = document.querySelector('#output');
 
-api.get('/api/users')
+api
+  .get('/api/users')
   .then((res) => {
     if (output) {
       output.textContent = JSON.stringify(res.data, null, 2);
     }
+    return;
   })
   .catch((error: unknown) => {
     if (output) {

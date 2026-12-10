@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve as pathResolve } from 'node:path';
 
 export interface DevHandle {
   proc: ChildProcess;
@@ -62,12 +62,10 @@ async function killTree(proc: ChildProcess): Promise<void> {
   // 测试自己的清理逻辑（等价于原 createServer().close()）。
   try {
     process.kill(-pid, 'SIGKILL');
-  }
-  catch {
+  } catch {
     try {
       proc.kill('SIGKILL');
-    }
-    catch {
+    } catch {
       // 已经退出
     }
   }
@@ -96,7 +94,7 @@ export async function runScript(root: string, cmd: string, n?: number): Promise<
     detached: true,
     // 同 runBuild：避免继承 vitest 的 NODE_ENV=test
     env: { ...process.env, FORCE_COLOR: '0', NODE_ENV: 'development' },
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 
   const baseUrl = await waitReady(proc);
@@ -104,7 +102,7 @@ export async function runScript(root: string, cmd: string, n?: number): Promise<
   return {
     proc,
     baseUrl,
-    close: () => killTree(proc)
+    close: () => killTree(proc),
   };
 }
 
@@ -125,7 +123,7 @@ export function runBuild(root: string, cmd = 'build', n?: number): Promise<Build
       // 显式钉死 NODE_ENV：vitest 会把自身的 'test' 泄漏给子进程，
       // 导致 @vitejs/plugin-react 注入 dev 版 jsx-runtime 并被打包进产物。
       env: { ...process.env, FORCE_COLOR: '0', NODE_ENV: 'production' },
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
     const chunks: Buffer[] = [];
     const onData = (buf: Buffer) => {
@@ -150,7 +148,7 @@ export function runBuild(root: string, cmd = 'build', n?: number): Promise<Build
  * 删除 root 下的某个目录（不存在则跳过）。所有产物清理的底层实现。
  */
 export function cleanDir(root: string, rel: string): void {
-  const target = resolve(root, rel);
+  const target = pathResolve(root, rel);
   if (existsSync(target)) {
     rmSync(target, { recursive: true, force: true });
   }

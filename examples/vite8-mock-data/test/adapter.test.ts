@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import axios from 'axios';
+import { AxiosError, create } from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
 import { describe, expect, it } from 'vite-plus/test';
 
@@ -33,7 +33,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 
 /** 真实用法：无参 adapter 装进 axios 实例，类型由 axios 提供，无需任何 cast */
-const api = axios.create({ adapter: createMockAdapter() });
+const api = create({ adapter: createMockAdapter() });
 
 describe('build:8 smoke (real `vite build` CLI)', () => {
   it("config 8 (mockIn: 'client') builds successfully", async () => {
@@ -106,7 +106,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
   });
 
   it('baseURL is joined before matching (axios.getUri)', async () => {
-    const scoped = axios.create({ adapter: createMockAdapter(), baseURL: '/api' });
+    const scoped = create({ adapter: createMockAdapter(), baseURL: '/api' });
     const res = await scoped.get('/users');
     expect(Array.isArray(res.data)).toBe(true);
     expect(res.data.length).toBe(2);
@@ -122,7 +122,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
 
   it('validateStatus is honoured (adapter settle 语义)', async () => {
     // 默认 validateStatus 拒绝 404；显式放行后同一请求应兑现并带回状态码。
-    await expect(api.get('/api/unknown')).rejects.toBeInstanceOf(axios.AxiosError);
+    await expect(api.get('/api/unknown')).rejects.toBeInstanceOf(AxiosError);
     const res = await api.get('/api/unknown', {
       validateStatus: (s: number) => s === 404,
     });
