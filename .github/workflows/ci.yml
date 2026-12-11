@@ -32,12 +32,11 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install
-      - run: npm run build:all
       - run: npm run lint
       # src 有改动但版本号还停在 npm 已发布版本时，直接让 PR 失败。
       # 基线取 PR 的目标分支，不写死 main；脚本内部再取它与 HEAD 的合并基点。
       # Fails the PR when src changed but the version still equals the published one.
       # Base is the PR target branch (not a hardcoded main); the script uses the merge-base.
       - run: node scripts/check-versions.ts --since "origin/${{ github.base_ref }}"
+      - run: npm run build:all
       - run: npm run test:all
-      

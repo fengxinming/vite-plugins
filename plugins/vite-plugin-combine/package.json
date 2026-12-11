@@ -48,8 +48,7 @@
     "vp-runtime-helper": "workspace:^"
   },
   "devDependencies": {
-    "vite": "catalog:",
-    "vite-plugin-external": "workspace:^"
+    "vite": "catalog:"
   },
   "files": [
     "dist"

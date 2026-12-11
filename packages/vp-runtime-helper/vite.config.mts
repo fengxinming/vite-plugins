@@ -1,13 +1,13 @@
-import { builtinModules } from 'node:module';
-
 import { defineConfig } from 'vite-plus';
 
 import pkg from './package.json' with { type: 'json' };
+import { toBuiltinModuleRegExps, toDependencyRegExps } from './src';
 
-const externals = Object.keys(pkg.dependencies)
-  .concat(builtinModules, 'vite')
-  .map((n) => new RegExp(`^${n}/?`))
-  .concat(/^node:/);
+// 运行时依赖 + vite / esbuild + Node 内置模块，构建与声明共用同一份
+const externals = [
+  ...toDependencyRegExps([...Object.keys(pkg.dependencies), 'vite', 'esbuild']),
+  ...toBuiltinModuleRegExps(),
+];
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -34,7 +34,7 @@ export default defineConfig({
     tsconfig: './tsconfig.dts.json',
     outExtensions: () => ({ dts: '.d.ts' }),
     // vite 的类型会牵出 esbuild 等内建声明，必须整体外部化，否则 tsrs 会去内联它们
-    deps: { neverBundle: [/^vite(\/|$)/, /^esbuild(\/|$)/, /^node:/] },
+    deps: { neverBundle: externals },
     dts: { generator: 'tsrs', dtsOnly: true },
   },
 });

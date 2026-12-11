@@ -126,7 +126,10 @@ export const shared = defineConfig({
   },
   base: process.env.BASE_URL || '/',
   lastUpdated: true,
-  cleanUrls: true,
+  // GitHub Pages 是纯静态托管，不会把 /foo 重写成 /foo.html。
+  // cleanUrls 为 true 时产物只有 foo.html，而无扩展名链接刷新就 404；
+  // 关掉后 VitePress 会把所有内部链接规范化为带 .html 的形式。
+  cleanUrls: false,
 
   markdown: {
     math: true,

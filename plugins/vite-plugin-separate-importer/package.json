@@ -41,8 +41,7 @@
   },
   "devDependencies": {
     "@oxc-project/types": "^0.161.0",
-    "vite": "catalog:",
-    "vite-plugin-external": "workspace:^"
+    "vite": "catalog:"
   },
   "files": [
     "dist"

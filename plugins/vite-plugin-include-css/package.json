@@ -36,8 +36,7 @@
   },
   "homepage": "https://fengxinming.github.io/vite-plugins/plugins/vite-plugin-include-css/quick-start",
   "devDependencies": {
-    "vite": "catalog:",
-    "vite-plugin-external": "workspace:^"
+    "vite": "catalog:"
   },
   "files": [
     "dist"

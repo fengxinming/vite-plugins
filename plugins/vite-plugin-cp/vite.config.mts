@@ -1,27 +1,13 @@
-import pluginExternal from 'vite-plugin-external';
 import { defineConfig } from 'vite-plus';
+import { toBuiltinModuleRegExps, toDependencyRegExps } from 'vp-runtime-helper';
 
 import pkg from './package.json' with { type: 'json' };
 
+// 构建产物与声明共用同一份外部化清单：依赖 + vite / esbuild + Node 内置模块
+const externals = [...toDependencyRegExps([...Object.keys(pkg.dependencies), 'vite', 'esbuild']), ...toBuiltinModuleRegExps()];
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [
-    pluginExternal({
-      apply: 'build',
-      nodeBuiltins: true,
-      // 'vite' is a dev-only peer that must stay external when building the
-      // dist, but resolvable at runtime during tests. 'externalizeDeps' is
-      // wired only for the 'build' command, so listing 'vite' here keeps it
-      // out of the bundle WITHOUT externalising it in vitest's dev server
-      // (vp-runtime-helper imports `vite` at runtime, so externalising it
-      // would break loading src/ under tests).
-      // vite 是 dev 依赖，构建 dist 时必须外部化，但测试时需要可解析。
-      // externalizeDeps 仅在 build 命令生效，把 vite 放这里既能避免打包进
-      // 产物，又不会在 vitest 的 dev server 阶段把它标成 external
-      // （vp-runtime-helper 运行时 import vite，external 化会导致 src 无法加载）。
-      externalizeDeps: [...Object.keys(pkg.dependencies), 'vite'],
-    }),
-  ],
   build: {
     lib: {
       entry: 'src/index.ts',
@@ -29,6 +15,7 @@ export default defineConfig({
       fileName: '[name]',
     },
     minify: false,
+    rolldownOptions: { external: externals },
   },
   // JS 由 vp build 产出，pack 只负责生成声明
   pack: {
@@ -40,7 +27,7 @@ export default defineConfig({
     tsconfig: './tsconfig.dts.json',
     outExtensions: () => ({ dts: '.d.ts' }),
     // vite 的类型会牵出 esbuild 等内建声明，必须整体外部化，否则 tsrs 会去内联它们
-    deps: { neverBundle: [/^vite(\/|$)/, /^esbuild(\/|$)/, /^node:/] },
+    deps: { neverBundle: externals },
     dts: { generator: 'tsrs', dtsOnly: true },
   },
   test: {

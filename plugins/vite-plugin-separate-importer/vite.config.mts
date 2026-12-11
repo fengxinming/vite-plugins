@@ -1,17 +1,13 @@
-import pluginExternal from 'vite-plugin-external';
 import { defineConfig } from 'vite-plus';
+import { toBuiltinModuleRegExps, toDependencyRegExps } from 'vp-runtime-helper';
 
 import pkg from './package.json' with { type: 'json' };
 
+// 构建产物与声明共用同一份外部化清单：依赖 + vite / esbuild + Node 内置模块
+const externals = [...toDependencyRegExps([...Object.keys(pkg.dependencies), 'vite', 'esbuild']), ...toBuiltinModuleRegExps()];
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [
-    pluginExternal({
-      apply: 'build',
-      nodeBuiltins: true,
-      externalizeDeps: Object.keys(pkg.dependencies).concat('vite'),
-    }),
-  ],
   build: {
     lib: {
       entry: 'src/index.ts',
@@ -19,6 +15,7 @@ export default defineConfig({
       fileName: '[name]',
     },
     minify: false,
+    rolldownOptions: { external: externals },
   },
 
   // JS 由 vp build 产出，pack 只负责生成声明
@@ -31,7 +28,7 @@ export default defineConfig({
     tsconfig: './tsconfig.dts.json',
     outExtensions: () => ({ dts: '.d.ts' }),
     // vite 的类型会牵出 esbuild 等内建声明，必须整体外部化，否则 tsrs 会去内联它们
-    deps: { neverBundle: [/^vite(\/|$)/, /^esbuild(\/|$)/, /^node:/] },
+    deps: { neverBundle: externals },
     dts: { generator: 'tsrs', dtsOnly: true },
   },
 });

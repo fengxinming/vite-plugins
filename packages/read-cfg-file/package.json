@@ -1,0 +1,52 @@
+{
+  "name": "read-cfg-file",
+  "version": "1.0.2",
+  "description": "A lightweight utility for reading and parsing configuration files in multiple formats.",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "vp build && vp pack",
+    "watch": "vp build --watch",
+    "prepublishOnly": "npm run build",
+    "release": "npm publish",
+    "test": "vp test --run --coverage"
+  },
+  "engines": {
+    "node": "^18.0.0 || ^20.0.0 || >=22.0.0"
+  },
+  "keywords": [
+    "config"
+  ],
+  "files": [
+    "dist"
+  ],
+  "directories": {
+    "test": "test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fengxinming/vite-plugins.git",
+    "directory": "packages/read-cfg-file"
+  },
+  "author": "Jesse Feng <fxm0016@126.com>",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/fengxinming/vite-plugins/issues"
+  },
+  "homepage": "https://fengxinming.github.io/vite-plugins/",
+  "dependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "js-yaml": "^4.1.0",
+    "json5": "^2.2.3",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "vp-runtime-helper": "workspace:^"
+  }
+}

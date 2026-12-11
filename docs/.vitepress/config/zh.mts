@@ -18,6 +18,15 @@ export const zh: LocaleSpecificConfig<DefaultTheme.Config> = {
         items: navPlugins()
       },
       {
+        // 与插件分开：packages/ 下是纯工具包（不产出 Vite 插件），文档路径也独立在
+        // /zh/packages/... 下，避免混进 /zh/plugins/ 的 activeMatch。
+        text: '工具包',
+        activeMatch: '/zh/packages/',
+        items: [
+          { text: 'read-cfg-file', link: '/zh/packages/read-cfg-file/quick-start' }
+        ]
+      },
+      {
         // Legacy / 归档入口：指向 docs/zh/legacy/*（我们把 Vite 1-6 旧文档拷到
         // 了 docs/zh/legacy 下，复用 shared.rewrites 里的 'zh/:rest*' => '/zh/:rest*'
         // 规则；这样访问 /zh/legacy/guide/introduction 就会去读
@@ -37,6 +46,16 @@ export const zh: LocaleSpecificConfig<DefaultTheme.Config> = {
           { text: '本地调试', link: 'local-debugging' },
           { text: '贡献指南', link: 'contribution' }
         ]
+      },
+      // 工具包文档（packages/*，非 Vite 插件）
+      '/zh/packages/read-cfg-file/': {
+        base: '/zh/packages/read-cfg-file/',
+        items: [{
+          text: 'read-cfg-file',
+          items: [
+            { text: '快速入门', link: 'quick-start' }
+          ]
+        }]
       },
       '/zh/plugins/vite-plugin-build-chunk/': {
         base: '/zh/plugins/vite-plugin-build-chunk/',

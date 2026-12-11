@@ -42,10 +42,8 @@ jobs:
           registry-url: https://registry.npmjs.org/
       - name: Install dependencies
         run: pnpm install
-      - run: npm run build:vp-deps          # 构建 vite-plugin 依赖
-      - run: npm run build:starters         # 构建 starter 依赖
       - name: Publish packages
-        run: npm run release:all            # 发布所有包
+        run: npm run release:all # 发布所有包
         env:
           NODE_AUTH_TOKEN: ${{secrets.npm_token}}
 
@@ -70,7 +68,7 @@ jobs:
       - name: Build dependencies
         run: npm run build:all
       - name: Build docs dependencies
-        run: npm run docs:build   # 执行构建命令（生成 dist/ 目录）
+        run: npm run docs:build # 执行构建命令（生成 dist/ 目录）
         env:
           BASE_URL: ${{ env.base_url }}
       - name: 配置 Pages

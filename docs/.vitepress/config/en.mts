@@ -18,6 +18,14 @@ export const en: LocaleSpecificConfig<DefaultTheme.Config> = {
         items: navPlugins()
       },
       {
+        // Kept separate from Plugins: packages/* are plain utilities, not Vite plugins.
+        text: 'Packages',
+        activeMatch: '/packages/',
+        items: [
+          { text: 'read-cfg-file', link: '/packages/read-cfg-file/quick-start' }
+        ]
+      },
+      {
         // Archive entry — frozen legacy docs for Vite 1-6 users.
         // We copied the old content into docs/en/legacy/* so it passes through
         // shared rewrites: 'en/:rest*' -> ':rest*'. That means
@@ -38,6 +46,16 @@ export const en: LocaleSpecificConfig<DefaultTheme.Config> = {
           { text: 'Local debugging', link: 'local-debugging' },
           { text: 'Contribution', link: 'contribution' }
         ]
+      },
+      // Utility packages (packages/*, not Vite plugins)
+      '/packages/read-cfg-file/': {
+        base: '/packages/read-cfg-file/',
+        items: [{
+          text: 'read-cfg-file',
+          items: [
+            { text: 'Quick start', link: 'quick-start' }
+          ]
+        }]
       },
       '/plugins/vite-plugin-build-chunk/': {
         base: '/plugins/vite-plugin-build-chunk/',

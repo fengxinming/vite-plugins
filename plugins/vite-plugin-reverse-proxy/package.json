@@ -37,7 +37,7 @@
   "homepage": "https://github.com/fengxinming/vite-plugins#readme",
   "devDependencies": {
     "vite": "catalog:",
-    "vite-plugin-external": "workspace:^"
+    "vp-runtime-helper": "workspace:^"
   },
   "files": [
     "dist"

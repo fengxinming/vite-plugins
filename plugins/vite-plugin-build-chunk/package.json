@@ -37,7 +37,7 @@
   "homepage": "https://fengxinming.github.io/vite-plugins/plugins/vite-plugin-build-chunk/quick-start",
   "devDependencies": {
     "vite": "catalog:",
-    "vite-plugin-external": "workspace:^"
+    "vp-runtime-helper": "workspace:^"
   },
   "files": [
     "dist"

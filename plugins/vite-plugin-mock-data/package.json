@@ -65,8 +65,7 @@
   "devDependencies": {
     "@types/fs-extra": "catalog:",
     "axios": "catalog:",
-    "vite": "catalog:",
-    "vite-plugin-external": "workspace:^"
+    "vite": "catalog:"
   },
   "files": [
     "dist"

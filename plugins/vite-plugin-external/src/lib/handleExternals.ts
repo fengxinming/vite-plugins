@@ -1,8 +1,5 @@
-import { builtinModules } from 'node:module';
-import { types } from 'node:util';
-
 import type { UserConfig } from 'vite';
-import { escapeRegex } from 'vp-runtime-helper';
+import { toBuiltinModuleRegExps, toDependencyRegExps } from 'vp-runtime-helper';
 
 import ExternalHook from '../common/ExternalHook';
 import { logger } from '../common/logger';
@@ -60,21 +57,15 @@ export function setExternals(
   //   - externalizeDeps 在 dev 与 build 都注册：build 走 rolldown external，
   //     dev 侧由 setOptimizeDeps + Resolver 接管预构建，两阶段判定结果保持一致。
   if (command === 'build' && nodeBuiltins) {
-    const builtinModuleArray = builtinModules.map((builtinModule) => {
-      // 同时匹配 'fs'、'node:fs'、以及子路径如 'fs/promises' / 'node:fs/promises'。
-      return new RegExp(`^(?:node:)?${escapeRegex(builtinModule)}(?:/.+)*$`);
-    });
+    // 同时匹配 'fs'、'node:fs'、以及子路径如 'fs/promises' / 'node:fs/promises'。
+    const builtinModuleArray = toBuiltinModuleRegExps();
     externalHooks.use(builtinModuleArray);
     logger.debug('Externalize nodejs built-in modules:', builtinModuleArray);
   }
 
   if (externalizeDeps) {
-    const deps = externalizeDeps.map((dep) => {
-      // 子路径也匹配：externalizeDeps: ['antd'] → antd/es/button 也排除。
-      return types.isRegExp(dep)
-        ? dep
-        : new RegExp(`^${escapeRegex(dep)}(?:/.+)*$`);
-    });
+    // 子路径也匹配：externalizeDeps: ['antd'] → antd/es/button 也排除。
+    const deps = toDependencyRegExps(externalizeDeps);
     externalHooks.use(deps);
     logger.debug('Externalize given dependencies:', deps);
   }
