@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vite-plus/test';
 
 import { runBuild, runScript } from '../../shared/example-testkit';
 
@@ -34,7 +34,6 @@ function read(...segments: string[]): string {
 function targetPath(n: number, ext = 'ts'): string {
   return join(root, `src/combine.${n}.${ext}`);
 }
-
 
 describe('vite-plugin-combine example configs', () => {
   /*
@@ -95,10 +94,15 @@ describe('vite-plugin-combine example configs', () => {
       // 换个文件名的组件就会漏判。
       expect(code).not.toMatch(/^export\b/m);
 
-      // 入口声明同样只剩空导出。
+      // 入口声明同样只剩副作用导入，不得出现任何导出名。
+      // tsdown 只输出 import 语句，不补 `export {};`：有 import 就已经是模块，
+      // 所以这里断言"没有导出名"，而不是钉死旧生成器那句空导出。
       const dts = read('dist/6/combine.6.d.ts');
-      expect(dts).toContain('export {};');
-      expect(dts).not.toContain('isAsyncFunction');
+      expect(dts).toMatch(/^import\b/m);
+      expect(dts).not.toMatch(/^export\b/m);
+      // 副作用 import 的路径里本来就带文件名，只能断言“没有把这个名字导出/声明”。
+      expect(dts).not.toMatch(/export[^;]*isAsyncFunction/);
+      expect(dts).not.toMatch(/declare[^;]*isAsyncFunction/);
     }, 60000);
   });
 
@@ -170,7 +174,10 @@ describe('vite-plugin-combine example configs', () => {
 
       const dts = read('dist/1/combine.1.d.ts');
       expect(dts).toContain('./util/isAsyncFunction');
-      expect(dts).toMatch(/export \{ default as isAsyncFunction \}/);
+      // tsdown 的写法是"先 import 再具名导出"，与旧生成器的 `export { default as x }`
+      // 文本不同但语义一致：入口声明必须能取到 isAsyncFunction 这个名字。
+      expect(dts).toMatch(/import\s+isAsyncFunction\s+from\s+['"]\.\/util\/isAsyncFunction/);
+      expect(dts).toMatch(/export\s*\{[^}]*\bisAsyncFunction\b[^}]*\}/);
     }, 60000);
 
     it('default 策略的入口声明产出 _default 变量', async () => {
@@ -275,8 +282,7 @@ describe('vite-plugin-combine example configs', () => {
         expect(stdout).toContain('already exists');
         // 用户文件必须原样保留。
         expect(readFileSync(target, 'utf-8')).toBe(userContent);
-      }
-      finally {
+      } finally {
         rmSync(target, { force: true });
       }
     }, 60000);
@@ -286,7 +292,7 @@ describe('vite-plugin-combine example configs', () => {
         cwd: root,
         detached: true,
         env: { ...process.env, FORCE_COLOR: '0' },
-        stdio: ['ignore', 'pipe', 'pipe']
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
       let text = '';
       proc.stdout?.on('data', (buf: Buffer) => {
@@ -300,8 +306,7 @@ describe('vite-plugin-combine example configs', () => {
           if (proc.pid != null) {
             process.kill(-proc.pid, 'SIGKILL');
           }
-        }
-        catch {
+        } catch {
           proc.kill('SIGKILL');
         }
       };
@@ -331,8 +336,7 @@ describe('vite-plugin-combine example configs', () => {
 
         expect(text).not.toContain('UNRESOLVED_ENTRY');
         expect(existsSync(targetPath(1))).toBe(true);
-      }
-      finally {
+      } finally {
         kill();
         rmSync(targetPath(1), { force: true });
       }
@@ -344,10 +348,7 @@ describe('vite-plugin-combine example configs', () => {
    */
   describe('并发', () => {
     it('同一包目录并行构建两个配置互不冲突', async () => {
-      const [r1, r2] = await Promise.all([
-        runBuild(root, 'build', 1),
-        runBuild(root, 'build', 2)
-      ]);
+      const [r1, r2] = await Promise.all([runBuild(root, 'build', 1), runBuild(root, 'build', 2)]);
 
       expect(r1.code).toBe(0);
       expect(r2.code).toBe(0);
@@ -372,14 +373,13 @@ describe('vite-plugin-combine example configs', () => {
         const code = await res.text();
         // 具名导出指向源文件；dev 下说明符被解析成带扩展名的 root URL。
         expect(code).toMatch(
-          /export \{ default as isAsyncFunction \} from ['"]\/src\/util\/isAsyncFunction\.ts/
+          /export \{ default as isAsyncFunction \} from ['"]\/src\/util\/isAsyncFunction\.ts/,
         );
 
         // 说明符必须能被 dev 服务直接取到（真实消费链路验证）。
         const dep = await fetch(`${handle.baseUrl}/src/util/isAsyncFunction.ts`);
         expect(dep.ok).toBe(true);
-      }
-      finally {
+      } finally {
         await handle.close();
       }
     }, 60000);

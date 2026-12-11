@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runScript } from '../../shared/example-testkit';
 
@@ -43,7 +43,7 @@ async function fetchWithRetry(url: string, tries = 10): Promise<Response> {
  */
 async function withDev(
   n: number,
-  fn: (baseUrl: string, page: string, startedAt: number) => Promise<void>
+  fn: (baseUrl: string, page: string, startedAt: number) => Promise<void>,
 ): Promise<void> {
   // 起进程之前的时刻：用例要拿它证明"这个文件是本次启动写的"，而不是上一轮留下的。
   const startedAt = Date.now();
@@ -54,12 +54,12 @@ async function withDev(
     const page = await res.text();
     // 锁整个 title 标签而不是子串：'vite-plugin-external example 1' 是 11/13/14/15
     // 那个 title 的前缀，只断言子串时拿错 config 的页面也照样绿。
-    expect(page, `config ${n} 的首页应带 engineOptions 里那个 title`)
-      .toContain(`<title>vite-plugin-external example ${n}</title>`);
+    expect(page, `config ${n} 的首页应带 engineOptions 里那个 title`).toContain(
+      `<title>vite-plugin-external example ${n}</title>`,
+    );
 
     await fn(handle.baseUrl, page, startedAt);
-  }
-  finally {
+  } finally {
     await handle.close();
   }
 }
@@ -100,12 +100,11 @@ async function expectMetadataWritten(
     readError = '';
     try {
       mtimeMs = statSync(file).mtimeMs;
-      const parsed = JSON.parse(
-        readFileSync(file, 'utf-8'),
-      ) as { externalized?: Record<string, unknown> };
+      const parsed = JSON.parse(readFileSync(file, 'utf-8')) as {
+        externalized?: Record<string, unknown>;
+      };
       externalized = parsed.externalized ?? {};
-    }
-    catch (err) {
+    } catch (err) {
       readError = (err as Error).message;
     }
 
@@ -119,8 +118,8 @@ async function expectMetadataWritten(
       expect.fail(
         readError
           ? `${file} 在 ${timeoutMs}ms 内读不出内容，最后错误：${readError}`
-          : `${file} 应由本次 dev 启动写全 ${names.join(',')}；`
-            + `${timeoutMs}ms 内未达成，最后状态：mtime=${mtimeMs}（${byOthers}），已有键=${keys}`,
+          : `${file} 应由本次 dev 启动写全 ${names.join(',')}；` +
+              `${timeoutMs}ms 内未达成，最后状态：mtime=${mtimeMs}（${byOthers}），已有键=${keys}`,
       );
     }
 
@@ -232,7 +231,9 @@ describe('vite-plugin-external dev server — CDN externals (config 7)', { timeo
       const html = await res.text();
 
       expect(html, 'dev 不该有 import map（开关只作用于 build）').not.toContain('type="importmap"');
-      expect(html, 'dev 不该有本插件注入的 modulepreload').not.toMatch(/<link[^>]*rel="modulepreload"/);
+      expect(html, 'dev 不该有本插件注入的 modulepreload').not.toMatch(
+        /<link[^>]*rel="modulepreload"/,
+      );
       expect(html).not.toContain('<script src="https://esm.sh');
 
       // CDN 形态的 external 同样要进 metadata 名单（下次启动靠它剪 deps）。
@@ -283,7 +284,11 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
       expect(code).toMatch(/["']\/node_modules\/\.vite\/deps\/react\.js/);
 
       // 函数形态判出的名字（含未安装的 @scope/foo）也要写进名单。
-      await expectMetadataWritten(stashDir(2), startedAt, ['react', '@scope/foo', 'react-dom/client']);
+      await expectMetadataWritten(stashDir(2), startedAt, [
+        'react',
+        '@scope/foo',
+        'react-dom/client',
+      ]);
     });
   });
 
@@ -296,8 +301,9 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
       // 页面照样 200，只有结构能证明这张表真的生效。
       expect(page).toContain('<script type="importmap">{"imports":{');
       for (const dep of deps) {
-        expect(page, `import map 应把 /@id/${dep} 指向 CDN 地址`)
-          .toContain(`"/@id/${dep}":"https://esm.sh/${dep}@`);
+        expect(page, `import map 应把 /@id/${dep} 指向 CDN 地址`).toContain(
+          `"/@id/${dep}":"https://esm.sh/${dep}@`,
+        );
       }
 
       // 表里的 CDN 地址同时挂 modulepreload，且必须带 crossorigin：
@@ -319,7 +325,9 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
       for (const dep of deps) {
         expect(code, `import 应改写成 "/@id/${dep}"`).toContain(`"/@id/${dep}"`);
         // 反向：vite 正常预打包的产物路径不得出现，出现即说明这个依赖仍被打包了。
-        expect(code).not.toMatch(new RegExp(`["']\\/node_modules\\/\\.vite\\/deps\\/${dep.replace('/', '_')}\\.js`));
+        expect(code).not.toMatch(
+          new RegExp(`["']\\/node_modules\\/\\.vite\\/deps\\/${dep.replace('/', '_')}\\.js`),
+        );
       }
       expect(code).not.toMatch(/from ["']lodash["']/);
       expect(code).not.toMatch(/from ["']dayjs["']/);
@@ -336,7 +344,10 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
 
       // 纯 external 不生成 shim：本 config 的 stash 目录里不该有这三个文件。
       for (const dep of deps) {
-        expect(existsSync(join(stashDir(3), `${dep.replace('/', '_')}.js`)), `${dep} 不该被 stash 成 shim`).toBe(false);
+        expect(
+          existsSync(join(stashDir(3), `${dep.replace('/', '_')}.js`)),
+          `${dep} 不该被 stash 成 shim`,
+        ).toBe(false);
       }
     });
   });
@@ -350,7 +361,9 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
       // dev 走配置函数的 serve 分支：unpkg 上钉住 16.12.0 的 UMD development，
       // 与 build 的 linkdesign 同为 React 16.12，只是全局名换成 React / ReactDOM。
       expect(page).toContain('src="https://unpkg.com/react@16.12.0/umd/react.development.js"');
-      expect(page).toContain('src="https://unpkg.com/react-dom@16.12.0/umd/react-dom.development.js"');
+      expect(page).toContain(
+        'src="https://unpkg.com/react-dom@16.12.0/umd/react-dom.development.js"',
+      );
       expect(page).toContain('src="/src/index-legacy.tsx"');
 
       // dev 的全局名是 React / ReactDOM，两个 stash 都要指向对应全局（不是 $linkdesign.*）。
@@ -456,11 +469,15 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
 
       // stash 换了落点，内容与其它 cacheDir 下完全相同。
       // cacheDir: './node_modules/.external-cache' 是相对路径，归一到 cwd（本示例根）下。
-      expect(readFileSync(join(root, 'node_modules/.external-cache/react.js'), 'utf-8'))
-        .toBe('module.exports = React;');
+      expect(readFileSync(join(root, 'node_modules/.external-cache/react.js'), 'utf-8')).toBe(
+        'module.exports = React;',
+      );
 
       // 换了 cacheDir，metadata 名单也落在这个自定义目录里。
-      await expectMetadataWritten(join(root, 'node_modules/.external-cache'), startedAt, ['react', 'react-dom/client']);
+      await expectMetadataWritten(join(root, 'node_modules/.external-cache'), startedAt, [
+        'react',
+        'react-dom/client',
+      ]);
     });
   }, 60000);
 
@@ -548,7 +565,9 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
 
       // stash 文件确实落盘在 config 15 自己的 cacheDir 下。
       expect(readFileSync(join(stashDir(15), 'react.js'), 'utf-8')).toBe('module.exports = React;');
-      expect(readFileSync(join(stashDir(15), 'react-dom.js'), 'utf-8')).toBe('module.exports = ReactDOM;');
+      expect(readFileSync(join(stashDir(15), 'react-dom.js'), 'utf-8')).toBe(
+        'module.exports = ReactDOM;',
+      );
 
       // 来自 optimizeDeps.include 的注入入口同样要记进名单，否则下次启动剪不掉它们。
       await expectMetadataWritten(stashDir(15), startedAt, ['react', 'react-dom']);
@@ -556,84 +575,92 @@ describe('vite-plugin-external dev server — 其余配置', { timeout: 120000 }
   });
 });
 
-describe('vite-plugin-external dev server — importmap 开关 (config 16)', { timeout: 120000 }, () => {
-  /*
-   * 需求边界：importmap 开关只作用于 build，dev 一行不动；transformIndexHtml 整个
-   * 钩子也只在 build 执行。dev 里可验收的"不动"有三层，逐层钉住：
-   *   1. 模块地址仍指向优化依赖产物（stash shim 被预打包的那条老链路）；
-   *   2. 顺着模块里那个地址用 HTTP 取回来的产物，内容就是从 CDN 重导出的两行，
-   *      不是依赖源码 —— 走真实消费链路，而不是读磁盘上另一份同名文件；
-   *   3. HTML 里既没有 <script type="importmap"> 也没有 modulepreload。
-   * 首页只在服务起来后被请求一次是不够的：dev 的 stashMap 要等依赖解析完才有内容，
-   * 所以第 3 层必须"解析前 + 解析后"各取一次首页，否则空 stashMap 会让用例假绿。
-   */
-  it('dev: 开关不改解析路线，HTML 也不被注入表与预取标签', async () => {
-    await withDev(16, async (baseUrl, page, startedAt) => {
-      const cdn: Record<string, string> = {
-        lodash: 'https://esm.sh/lodash@4.18.1',
-        dayjs: 'https://esm.sh/dayjs@1.11.23'
-      };
-      const deps = Object.keys(cdn);
-      // 依赖源码的判别标记（从各自 node_modules 生产代码实测取得）：出现在产物里
-      // 就说明这个依赖被真打包了，"外置"只停在了地址改写那一层。
-      const markers: Record<string, string> = {
-        lodash: '__lodash_hash_undefined__',
-        dayjs: 'invalidDate'
-      };
+describe(
+  'vite-plugin-external dev server — importmap 开关 (config 16)',
+  { timeout: 120000 },
+  () => {
+    /*
+     * 需求边界：importmap 开关只作用于 build，dev 一行不动；transformIndexHtml 整个
+     * 钩子也只在 build 执行。dev 里可验收的"不动"有三层，逐层钉住：
+     *   1. 模块地址仍指向优化依赖产物（stash shim 被预打包的那条老链路）；
+     *   2. 顺着模块里那个地址用 HTTP 取回来的产物，内容就是从 CDN 重导出的两行，
+     *      不是依赖源码 —— 走真实消费链路，而不是读磁盘上另一份同名文件；
+     *   3. HTML 里既没有 <script type="importmap"> 也没有 modulepreload。
+     * 首页只在服务起来后被请求一次是不够的：dev 的 stashMap 要等依赖解析完才有内容，
+     * 所以第 3 层必须"解析前 + 解析后"各取一次首页，否则空 stashMap 会让用例假绿。
+     */
+    it('dev: 开关不改解析路线，HTML 也不被注入表与预取标签', async () => {
+      await withDev(16, async (baseUrl, page, startedAt) => {
+        const cdn: Record<string, string> = {
+          lodash: 'https://esm.sh/lodash@4.18.1',
+          dayjs: 'https://esm.sh/dayjs@1.11.23',
+        };
+        const deps = Object.keys(cdn);
+        // 依赖源码的判别标记（从各自 node_modules 生产代码实测取得）：出现在产物里
+        // 就说明这个依赖被真打包了，"外置"只停在了地址改写那一层。
+        const markers: Record<string, string> = {
+          lodash: '__lodash_hash_undefined__',
+          dayjs: 'invalidDate',
+        };
 
-      expect(page).toContain('src="/src/importmap-app.ts"');
-      // cdnScripts 留空：地址只该来自模块链，页面手写一份就是同一依赖取两次。
-      expect(page).not.toContain('<script src="https://esm.sh');
+        expect(page).toContain('src="/src/importmap-app.ts"');
+        // cdnScripts 留空：地址只该来自模块链，页面手写一份就是同一依赖取两次。
+        expect(page).not.toContain('<script src="https://esm.sh');
 
-      // —— 第 1 层：模块仍走优化依赖 ——
-      const res = await fetchWithRetry(`${baseUrl}/src/importmap-app.ts`);
-      expect(res.ok).toBe(true);
-      const code = await res.text();
+        // —— 第 1 层：模块仍走优化依赖 ——
+        const res = await fetchWithRetry(`${baseUrl}/src/importmap-app.ts`);
+        expect(res.ok).toBe(true);
+        const code = await res.text();
 
-      const depPaths: Record<string, string> = {};
-      for (const dep of deps) {
-        const depPath = new RegExp(`["'](/node_modules/\\.vite/deps/${dep}\\.js[^"']*)["']`)
-          .exec(code)?.[1];
-        expect(depPath, `dev 下 '${dep}' 应指向优化依赖产物`).toBeTruthy();
-        depPaths[dep] = depPath!;
-        // 反向：既没被改写成 /@id/ 裸说明符，也没被留成裸名交给表去解析。
-        expect(code).not.toContain(`"/@id/${dep}"`);
-        expect(code).not.toMatch(new RegExp(`from "${dep}"`));
-        // 依赖源码没被内联进业务模块。
-        expect(code).not.toContain(markers[dep]);
-      }
+        const depPaths: Record<string, string> = {};
+        for (const dep of deps) {
+          const depPath = new RegExp(`["'](/node_modules/\\.vite/deps/${dep}\\.js[^"']*)["']`).exec(
+            code,
+          )?.[1];
+          expect(depPath, `dev 下 '${dep}' 应指向优化依赖产物`).toBeTruthy();
+          depPaths[dep] = depPath!;
+          // 反向：既没被改写成 /@id/ 裸说明符，也没被留成裸名交给表去解析。
+          expect(code).not.toContain(`"/@id/${dep}"`);
+          expect(code).not.toMatch(new RegExp(`from "${dep}"`));
+          // 依赖源码没被内联进业务模块。
+          expect(code).not.toContain(markers[dep]);
+        }
 
-      // —— 第 2 层：HTTP 取回来的优化依赖就是 CDN 重导出 shim ——
-      for (const dep of deps) {
-        const depRes = await fetchWithRetry(`${baseUrl}${depPaths[dep]}`);
-        expect(depRes.ok, `deps/${dep}.js 应能被真实请求到`).toBe(true);
-        const optimized = await depRes.text();
-        expect(optimized, `deps/${dep}.js 应从 ${cdn[dep]} 重导出`)
-          .toContain(`export * from "${cdn[dep]}";`);
-        // auto 模式的 default 走命名空间取值：目标没有 default 时是 undefined，
-        // 不会因为 `export { default } from` 在加载期报错。
-        expect(optimized, `${dep} 的 default 应由命名空间取值`).toContain('ns.default');
-        expect(optimized, `${dep} 的源码不该被打进优化依赖`).not.toContain(markers[dep]);
-      }
+        // —— 第 2 层：HTTP 取回来的优化依赖就是 CDN 重导出 shim ——
+        for (const dep of deps) {
+          const depRes = await fetchWithRetry(`${baseUrl}${depPaths[dep]}`);
+          expect(depRes.ok, `deps/${dep}.js 应能被真实请求到`).toBe(true);
+          const optimized = await depRes.text();
+          expect(optimized, `deps/${dep}.js 应从 ${cdn[dep]} 重导出`).toContain(
+            `export * from "${cdn[dep]}";`,
+          );
+          // auto 模式的 default 走命名空间取值：目标没有 default 时是 undefined，
+          // 不会因为 `export { default } from` 在加载期报错。
+          expect(optimized, `${dep} 的 default 应由命名空间取值`).toContain('ns.default');
+          expect(optimized, `${dep} 的源码不该被打进优化依赖`).not.toContain(markers[dep]);
+        }
 
-      // shim 本体落在本 config 自己的 cacheDir 下，内容是单引号形态的三行 auto shim。
-      for (const dep of deps) {
-        expect(readFileSync(join(stashDir(16), `${dep}.js`), 'utf-8')).toBe(
-          `import * as ns from '${cdn[dep]}';\nexport default ns.default;\nexport * from '${cdn[dep]}';`
+        // shim 本体落在本 config 自己的 cacheDir 下，内容是单引号形态的三行 auto shim。
+        for (const dep of deps) {
+          expect(readFileSync(join(stashDir(16), `${dep}.js`), 'utf-8')).toBe(
+            `import * as ns from '${cdn[dep]}';\nexport default ns.default;\nexport * from '${cdn[dep]}';`,
+          );
+        }
+
+        // —— 第 3 层：首页两次都要没有表、没有预取标签 ——
+        expect(page, '首次首页（依赖还没解析）不该带 importmap').not.toContain('type="importmap"');
+
+        const afterResolve = await (await fetch(`${baseUrl}/`)).text();
+        expect(afterResolve, '依赖解析完之后的首页仍不该带 importmap').not.toContain(
+          'type="importmap"',
         );
-      }
+        expect(afterResolve, 'dev 不该有本插件注入的 modulepreload').not.toMatch(
+          /<link[^>]*rel="modulepreload"/,
+        );
 
-      // —— 第 3 层：首页两次都要没有表、没有预取标签 ——
-      expect(page, '首次首页（依赖还没解析）不该带 importmap').not.toContain('type="importmap"');
-
-      const afterResolve = await (await fetch(`${baseUrl}/`)).text();
-      expect(afterResolve, '依赖解析完之后的首页仍不该带 importmap')
-        .not.toContain('type="importmap"');
-      expect(afterResolve, 'dev 不该有本插件注入的 modulepreload')
-        .not.toMatch(/<link[^>]*rel="modulepreload"/);
-
-      // CDN 形态的 external 同样要进 metadata 名单（下次启动靠它剪 deps）。
-      await expectMetadataWritten(stashDir(16), startedAt, deps);
-    });
-  }, 120000);
-});
+        // CDN 形态的 external 同样要进 metadata 名单（下次启动靠它剪 deps）。
+        await expectMetadataWritten(stashDir(16), startedAt, deps);
+      });
+    }, 120000);
+  },
+);

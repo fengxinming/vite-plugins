@@ -1,22 +1,22 @@
 {
   "name": "vite-plugin-separate-importer",
-  "version": "8.0.2",
+  "version": "8.0.4",
   "description": "Transform bulk imports from a single source module into individual file imports from the source module.",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     }
   },
   "engines": {
-    "node": "^20.19.0 || >=22.12.0",
+    "node": "^20.19.0 || ^22.18.0 || >=24.11.0",
     "vite": ">=8.0.0"
   },
   "scripts": {
-    "build": "vite build",
-    "watch": "vite build --watch",
+    "build": "vp build && vp pack",
+    "watch": "vp build --watch",
     "prepublishOnly": "npm run build",
     "release": "pnpm publish --no-git-checks"
   },
@@ -36,14 +36,12 @@
   },
   "homepage": "https://fengxinming.github.io/vite-plugins/plugins/vite-plugin-separate-importer/quick-start",
   "dependencies": {
-    "@oxc-project/types": "^0.146.0",
     "es-module-lexer": "^3.0.4",
     "vp-runtime-helper": "workspace:^"
   },
   "devDependencies": {
-    "vite": "^8.0.0",
-    "vite-plugin-dts": "^5.0.3",
-    "vite-plugin-external": "workspace:^"
+    "@oxc-project/types": "^0.161.0",
+    "vite": "catalog:"
   },
   "files": [
     "dist"

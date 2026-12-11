@@ -25,18 +25,14 @@ export default defineConfig({
   plugins: [
     pluginMockData({
       routes: './mock',
-      mockIn: 'client'
-    })
+      mockIn: 'client',
+    }),
   ],
   build: {
     outDir: 'dist/8',
-    minify: false
+    minify: false,
   },
   test: {
-    dir: './test/',
-    include: [
-      'adapter.test.ts',
-      'build.test.ts'
-    ]
-  }
+    include: ['test/adapter.test.ts', 'test/build.test.ts'],
+  },
 });

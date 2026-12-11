@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { ConfigEnv, Rolldown, UserConfig } from 'vite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import type { PluginContext } from '../src/types/_context';
 import type { Options } from '../src/types/options';
@@ -17,7 +17,7 @@ function makePlugin(opts: Options = {}) {
   const ctx = {} as PluginContext;
   const plugin = createConfigPlugin(ctx, {
     cacheDir: join(tmpdir(), 'vite-plugin-external', 'configPlugin'),
-    ...opts
+    ...opts,
   });
 
   return {
@@ -27,7 +27,7 @@ function makePlugin(opts: Options = {}) {
     },
     runOutputOptions(options: Rolldown.OutputOptions) {
       return (plugin.outputOptions as OutputHook)(options);
-    }
+    },
   };
 }
 
@@ -53,18 +53,16 @@ describe('v8/configPlugin', () => {
   it('未启用时返回的 external 恒为 false', () => {
     const { runConfig } = makePlugin({
       interop: 'auto',
-      externals: { react: 'React' }
+      externals: { react: 'React' },
     });
     const computed = runConfig({
       build: {
         lib: { entry: 'src/index.ts', formats: ['iife'] },
-        rolldownOptions: { external: ['lodash'] }
-      }
+        rolldownOptions: { external: ['lodash'] },
+      },
     });
 
-    const external = computed.build?.rolldownOptions?.external as (
-      id: string
-    ) => boolean;
+    const external = computed.build?.rolldownOptions?.external as (id: string) => boolean;
 
     expect(external('react')).toBe(false);
     expect(external('lodash')).toBe(false);
@@ -77,7 +75,7 @@ describe('v8/configPlugin', () => {
   it('config 返回值不携带 output', () => {
     const { runConfig } = makePlugin({ externals: { react: 'React' } });
     const computed = runConfig({
-      build: { lib: { entry: 'src/index.ts', formats: ['iife', 'umd'] } }
+      build: { lib: { entry: 'src/index.ts', formats: ['iife', 'umd'] } },
     });
 
     expect(computed.build?.rolldownOptions?.output).toBeUndefined();
@@ -89,20 +87,18 @@ describe('v8/configPlugin', () => {
    */
   it('outputOptions 逐个 output 安装 globals，并保留用户兜底', () => {
     const { runConfig, runOutputOptions } = makePlugin({
-      externals: { react: 'React' }
+      externals: { react: 'React' },
     });
     const computed = runConfig({
-      build: { lib: { entry: 'src/index.ts', formats: ['iife', 'umd'] } }
+      build: { lib: { entry: 'src/index.ts', formats: ['iife', 'umd'] } },
     });
 
-    const external = computed.build?.rolldownOptions?.external as (
-      id: string
-    ) => boolean;
+    const external = computed.build?.rolldownOptions?.external as (id: string) => boolean;
     expect(external('react')).toBe(true);
 
     const outputs: Rolldown.OutputOptions[] = [
       { format: 'iife', globals: { dayjs: 'dayjsGlobal' } },
-      { format: 'umd', entryFileNames: 'umd/[name].js' }
+      { format: 'umd', entryFileNames: 'umd/[name].js' },
     ];
 
     for (const output of outputs) {
@@ -129,10 +125,10 @@ describe('v8/configPlugin', () => {
    */
   it('outputOptions 对 es/cjs 不装 globals', () => {
     const { runConfig, runOutputOptions } = makePlugin({
-      externals: { react: 'React' }
+      externals: { react: 'React' },
     });
     runConfig({
-      build: { lib: { entry: 'src/index.ts', formats: ['iife'] } }
+      build: { lib: { entry: 'src/index.ts', formats: ['iife'] } },
     });
 
     for (const format of ['es', 'cjs', 'esm', 'module', 'commonjs'] as const) {

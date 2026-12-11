@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { Rolldown, UserConfig } from 'vite';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { Resolver } from '../../src/common/Resolver';
 import { setExternals } from '../../src/lib/handleExternals';
@@ -28,13 +28,14 @@ function setup(
     cwd: tmpdir(),
     cacheDir: join(tmpdir(), 'vite-plugin-external', 'handleExternals'),
     mode: 'default',
-    ...opts
+    ...opts,
   } as ResolvedOptions;
 
   const externals = setExternals(resolver, resolvedOptions, config);
 
   // Rolldown 的 external 只收 boolean；config 钩子也是这么压缩 setExternals 的返回值。
-  const external: ExternalProbe = (id, importer, isResolved) => !!externals.externalFn(id, importer, !!isResolved);
+  const external: ExternalProbe = (id, importer, isResolved) =>
+    !!externals.externalFn(id, importer, !!isResolved);
 
   return { config, external, resolver, rolldownOptions, externals };
 }
@@ -44,7 +45,9 @@ function installedGlobals(
   externals: ReturnType<typeof setExternals>,
   originalGlobals?: Parameters<typeof createGlobalsFn>[1],
 ) {
-  return createGlobalsFn(externals.globalObject, originalGlobals) as (libName: string) => string | undefined;
+  return createGlobalsFn(externals.globalObject, originalGlobals) as (
+    libName: string,
+  ) => string | undefined;
 }
 
 describe('lib/handleExternals', () => {
@@ -57,7 +60,7 @@ describe('lib/handleExternals', () => {
       it(`${command}：字符串、正则与子路径都命中，且只给 true 不给全局名`, async () => {
         const { external, resolver } = setup({
           command,
-          externalizeDeps: ['lodash', /^@babel\//]
+          externalizeDeps: ['lodash', /^@babel\//],
         });
 
         for (const id of ['lodash', 'lodash/merge', '@babel/core', '@babel/types']) {
@@ -116,7 +119,7 @@ describe('lib/handleExternals', () => {
       const { external, externals } = setup({
         command: 'build',
         externals: { dayjs: 'dayjsGlobal' },
-        externalizeDeps: ['dayjs']
+        externalizeDeps: ['dayjs'],
       });
 
       // 先注册先匹配：命名 external 的字符串优先于纯 external 的 true。
@@ -135,7 +138,7 @@ describe('lib/handleExternals', () => {
       const { external } = setup(
         {
           command: 'build',
-          externalizeDeps: ['lodash']
+          externalizeDeps: ['lodash'],
         },
         { external: userExternal },
       );
@@ -161,7 +164,7 @@ describe('lib/handleExternals', () => {
         const { external, externals } = setup({
           command: 'build',
           importmap,
-          externals: cdnExternals
+          externals: cdnExternals,
         });
 
         expect(external('react')).toBe(true);
@@ -174,7 +177,7 @@ describe('lib/handleExternals', () => {
         command: 'build',
         importmap: true,
         externals: cdnExternals,
-        externalizeDeps: ['lodash']
+        externalizeDeps: ['lodash'],
       });
 
       expect(external('dayjs')).toBe(false);
@@ -193,15 +196,15 @@ describe('lib/handleExternals', () => {
       const { external, externals, resolver } = setup({
         command: 'build',
         externals: {
-          dayjs: { format: 'es' as const, url: esUrl, exports: 'named' as const }
-        }
+          dayjs: { format: 'es' as const, url: esUrl, exports: 'named' as const },
+        },
       });
 
       expect(external('dayjs')).toBe(true);
       expect(installedGlobals(externals)('dayjs')).toBeUndefined();
 
       // 对象本身必须完整到达 Resolver，否则 ES 链接路线退化成纯 external。
-      const info = await resolver.resolve('dayjs', undefined, false) as ExternalES;
+      const info = (await resolver.resolve('dayjs', undefined, false)) as ExternalES;
       expect(info.format).toBe('es');
       expect(info.url).toBe(esUrl);
       expect(info.exports).toBe('named');

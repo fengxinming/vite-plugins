@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild } from '../../shared/example-testkit';
 
@@ -31,7 +31,9 @@ function read(...segments: string[]) {
  */
 function entryFileOf(distDir: string): string {
   const html = readFileSync(join(distDir, 'index.html'), 'utf-8');
-  const src = /<script\b(?=[^>]*\btype="module")(?=[^>]*\bsrc="\/([^"]+\.js)")[^>]*>/.exec(html)?.[1];
+  const src = /<script\b(?=[^>]*\btype="module")(?=[^>]*\bsrc="\/([^"]+\.js)")[^>]*>/.exec(
+    html,
+  )?.[1];
   if (!src) {
     throw new Error(`${distDir}/index.html 里没有指向构建产物的 module script`);
   }
@@ -51,7 +53,7 @@ const MARKERS = {
   lodash: '__lodash_hash_undefined__', // lodash/lodash.js
   dayjs: 'invalidDate', // dayjs
   babel: '@babel/parser', // @babel/core/lib 内部依赖串；external 走 import 语句时不出现
-  vue: 'templateContainer' // @vue/runtime-dom esm-bundler
+  vue: 'templateContainer', // @vue/runtime-dom esm-bundler
 };
 
 /**
@@ -73,13 +75,17 @@ function expectCdnPage(distDir: string, cdnUrl: string, jsFile: string) {
  * 两边对不上就是同一份依赖白取一遍（浏览器实测告警）。
  */
 function expectCdnPreloads(html: string, urls: string[]) {
-  const hrefs = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="(https:\/\/[^"]+)"/g)]
-    .map((m) => m[1]);
-  expect(hrefs.sort(), 'modulepreload 的 CDN 地址集合应与产物真正 import 的地址一致')
-    .toEqual([...urls].sort());
+  const hrefs = [
+    ...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="(https:\/\/[^"]+)"/g),
+  ].map((m) => m[1]);
+  expect(hrefs.sort(), 'modulepreload 的 CDN 地址集合应与产物真正 import 的地址一致').toEqual(
+    [...urls].sort(),
+  );
   for (const url of urls) {
     expect(html, `${url} 的预取标签应带 crossorigin`).toMatch(
-      new RegExp(`<link[^>]*modulepreload[^>]*crossorigin[^>]*href="${url.replace(/\./g, '\\.')}">`),
+      new RegExp(
+        `<link[^>]*modulepreload[^>]*crossorigin[^>]*href="${url.replace(/\./g, '\\.')}">`,
+      ),
     );
   }
 }
@@ -100,7 +106,11 @@ describe('vite-plugin-external example configs', () => {
     expect(code).not.toContain(MARKERS.react);
     expect(code).not.toContain(MARKERS.reactDom);
     // 页面：build 用压缩版 React UMD，且引用的 js 就是上面校验的产物
-    expectCdnPage(join(root, 'dist/1'), 'https://unpkg.com/umd-react/dist/react.production.min.js', jsFile);
+    expectCdnPage(
+      join(root, 'dist/1'),
+      'https://unpkg.com/umd-react/dist/react.production.min.js',
+      jsFile,
+    );
   }, 120000);
 
   it('config 2: function externals — both react branch AND @scope/* branch', async () => {
@@ -135,7 +145,11 @@ describe('vite-plugin-external example configs', () => {
     expect(html).toContain('src="/foo.iife.js"');
 
     // 页面：React/ReactDOM 用生产版 UMD，module 入口必须指向刚校验的主产物。
-    expectCdnPage(join(root, 'dist/2'), 'https://unpkg.com/umd-react/dist/react.production.min.js', entryFile);
+    expectCdnPage(
+      join(root, 'dist/2'),
+      'https://unpkg.com/umd-react/dist/react.production.min.js',
+      entryFile,
+    );
   }, 120000);
 
   it('config 3: externalizeDeps — lodash + dayjs + @babel/core all external', async () => {
@@ -221,7 +235,9 @@ describe('vite-plugin-external example configs', () => {
     expect(code.length).toBeLessThan(16384);
     // 必须是真的 import 语句指向 CDN，而不是任意位置上出现该 URL。
     expect(code).toMatch(/import\s+React\s+from\s*["']https:\/\/esm\.sh\/react@/);
-    expect(code).toMatch(/import\s+\{[^}]*createRoot[^}]*\}\s+from\s*["']https:\/\/esm\.sh\/react-dom@/);
+    expect(code).toMatch(
+      /import\s+\{[^}]*createRoot[^}]*\}\s+from\s*["']https:\/\/esm\.sh\/react-dom@/,
+    );
     // 不包含：CDN 形态下 react/react-dom 源码零进包
     expect(code).not.toContain(MARKERS.react);
     expect(code).not.toContain(MARKERS.reactDom);
@@ -235,8 +251,13 @@ describe('vite-plugin-external example configs', () => {
 
     // 预取集合 == 产物真正 import 的 CDN 地址集合。配置里另外两条（react-dom、
     // jsx-dev-runtime）没被入口引用，就不该凭空出现在页面上；反之漏一条也红。
-    const importedUrls = [...code.matchAll(/from\s*"(https:\/\/esm\.sh\/[^"]+)"/g)].map((m) => m[1]);
-    expect(importedUrls, '入口用到 react / react-dom/client / jsx-runtime 三条 CDN 地址').toHaveLength(3);
+    const importedUrls = [...code.matchAll(/from\s*"(https:\/\/esm\.sh\/[^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(
+      importedUrls,
+      '入口用到 react / react-dom/client / jsx-runtime 三条 CDN 地址',
+    ).toHaveLength(3);
     expectCdnPreloads(html, importedUrls);
   }, 120000);
 
@@ -398,15 +419,17 @@ describe('vite-plugin-external example configs', () => {
     expect(map).toEqual({
       imports: {
         lodash: 'https://esm.sh/lodash@4.18.1',
-        dayjs: 'https://esm.sh/dayjs@1.11.23'
-      }
+        dayjs: 'https://esm.sh/dayjs@1.11.23',
+      },
     });
 
     // 跨产物一致性：表的键集合 == 产物里裸说明符集合。表里多列一个没被 import 的依赖、
     // 或漏掉一个真被 import 的依赖，浏览器都会在运行时解析失败，而单看 HTML 发现不了。
     const bareSpecifiers = [...code.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-    expect(Object.keys(map.imports).sort(), 'import map 的键应与产物留下的裸说明符一一对应')
-      .toEqual(bareSpecifiers.sort());
+    expect(
+      Object.keys(map.imports).sort(),
+      'import map 的键应与产物留下的裸说明符一一对应',
+    ).toEqual(bareSpecifiers.sort());
 
     // 预取集合 == 表里的地址集合（同 config 7 的口径，只是这边地址来自表而不是产物）。
     expectCdnPreloads(html, Object.values(map.imports));

@@ -3,38 +3,55 @@
  * vite-plugin-combine — Combines a set of source files into one entry for Vite builds
  *
  * 整体流程 / Overall flow:
- *   1. 解析 cwd、target，glob 出源文件列表（排序 + 排除 target 自身与 .d.ts）
- *   2. config 钩子：
+ *   1. 解析 cwd、target（纯路径计算，不碰文件系统）
+ *   2. config 钩子（插件唯一落盘的地方）：
+ *        - glob 出源文件列表（排序 + 排除 target 自身与 .d.ts）
  *        - 渲染组合代码并写入 target（磁盘上真实文件）
  *        - lib 模式：合并进 build.lib.entry
  *        - app 模式：作为额外 input 追加，并显式保留 index.html
- *   3. configResolved：记录 outDir；watch + dts 时告警
+ *   3. configResolved：记录 outDir
  *   4. outputOptions：按最终 output 判断"没有声明"是否值得告警
- *   5. buildStart：幂等补写 target（watch 每轮重建时自愈）
- *   6. closeBundle：dts 开启时对齐声明扩展名，然后删除 target
+ *   5. buildStart：重扫源文件 + 幂等补写 target（watch 下每轮都跑，新增/删除源文件能跟上）
+ *   6. closeBundle：dts 开启时用 tsdown 生成声明、对齐扩展名，然后删除 target
+ *
+ * 为什么扫描放在 config 里而不是插件工厂 / Why scanning lives in `config`, not the factory:
+ *   插件工厂在 vite.config 加载期间执行，此时配置还没解析、cwd 也可能被其它插件改写；
+ *   放在 config 里，扫描与写盘发生在同一时刻，看到的是同一份最终配置，也不会在
+ *   "只是 import 了插件"的场景下提前产生文件副作用。
+ *   The factory runs while the config file is being loaded, before config resolution. Doing the
+ *   scan inside `config` keeps scan and write at the same instant, on the same resolved config,
+ *   and avoids filesystem side effects just from importing the plugin.
  *
  * 为什么必须落盘 / Why a real file on disk:
  *   Vite / Rolldown 的 entry 必须是磁盘上真实存在的路径，虚拟模块无法作为构建入口；
- *   而 vite-plugin-dts 只分析真实文件，所以组合代码必须写入 target。
- *   Vite/Rolldown entries must be real on-disk paths, and vite-plugin-dts only analyses real
- *   files, so the combined code has to be written to `target`.
+ *   而声明生成（tsdown / TS）只分析真实文件，所以组合代码必须写入 target。
+ *   Vite/Rolldown entries must be real on-disk paths, and declaration emit (tsdown / TS)
+ *   only analyses real files, so the combined code has to be written to `target`.
  *
- * 为什么配了 dts 时 watch 不可信 / Why watch is unreliable with dts:
- *   vite-plugin-dts 只在首轮构建生成声明，之后改源文件不会重新产出 .d.ts
- *   （实测：把返回类型从 string 改成接口，产物声明仍是旧签名）。
- *   vite-plugin-dts only emits declarations on the first build; later source edits are not
- *   reflected (verified: changing a return type left the emitted declaration stale).
+ * 为什么声明在 closeBundle 里单独跑一趟 tsdown / Why tsdown runs as a separate pass:
+ *   tsdown 不是 Vite 插件，没有 writeBundle 之类的生命周期钩子可挂，它接受源码入口、
+ *   自己建 program 后落盘。放在 closeBundle 里有个额外好处：JS 产物此时已经写完，
+ *   watch 每轮都会重新生成声明，不会出现"首轮之后声明不更新"的旧问题。
+ *   tsdown is not a Vite plugin — it takes source entries, builds its own program and writes
+ *   files, so it cannot join the Vite lifecycle. Running it in closeBundle also fixes the old
+ *   "declarations are only emitted on the first build" behaviour under watch.
  */
 import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { parse, resolve } from 'node:path';
+import { parse, relative, resolve, sep } from 'node:path';
 
 import { globSync } from 'tinyglobby';
+import { build as tsdownBuild, type InlineConfig as TsdownConfig } from 'tsdown';
 import type { Plugin, Rolldown } from 'vite';
-import type { PluginOptions as DtsPluginOptions } from 'vite-plugin-dts';
-import dts from 'vite-plugin-dts';
 import { banner, toAbsolutePath } from 'vp-runtime-helper';
 
-import { appendEntry, makeESModuleCode, rebuildInput, syncDeclarations } from './common';
+import {
+  appendEntry,
+  applyBeforeWrite,
+  getCommonParent,
+  rebuildInput,
+  spliceCode,
+  syncDeclarations,
+} from './common';
 import { logger, PLUGIN_NAME } from './logger';
 import type { Options } from './types';
 
@@ -63,11 +80,7 @@ const GENERATED_MARKER = `/* ${PLUGIN_NAME}: auto-generated, do not edit */`;
  * can only suppress a warning — it cannot skip declaration alignment.
  */
 function hasPairableJsOutput(outputOptions: Rolldown.OutputOptions): boolean {
-  const patterns = [
-    outputOptions.file,
-    outputOptions.entryFileNames,
-    outputOptions.chunkFileNames
-  ];
+  const patterns = [outputOptions.file, outputOptions.entryFileNames, outputOptions.chunkFileNames];
 
   for (const pattern of patterns) {
     if (typeof pattern === 'function') {
@@ -118,37 +131,112 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
   const targetStem = parse(absTarget).name;
 
   /*
+   * 源文件列表 — 由 scan() 填充，工厂阶段为空
+   * Source list — filled by scan(), empty during the factory call
+   *
    * 排序 + 过滤，保证同一份配置每次产出的顺序一致：
    *   - sort():         glob 底层顺序不稳定，会让产物 hash 与 diff 抖动
    *   - 排除 absTarget: target 由本插件生成，若被 glob 命中会指向自己
+   *
+   * scan() 不记忆化：config 与每一轮 buildStart 都会重新扫一遍，watch 期间新增 / 删除
+   * 源文件才能反映到组合入口。真正的去重交给拼接缓存（文件集合没变就不重拼）。
+   * scan() is deliberately not memoised: config and every buildStart round rescan, so files
+   * added or removed during watch reach the combined entry; de-duplication happens in the
+   * splice cache instead (nothing is re-rendered while the file set is unchanged).
    */
-  const files = globSync(src, { cwd, absolute: true, ignore: [absTarget, '**/*.d.ts'] });
+  let files: string[] = [];
+  let disabled = false;
+  let warnedEmpty = false;
 
-  if (!files.length) {
-    logger.warn(`No files found in '${src}'.`);
-    return;
-  }
-
-  logger.debug(`Found ${files.length} files in '${src}':`, files);
+  // src 允许传数组，日志里统一展示成一行，避免模板字面量里塞 string | string[]
+  const srcLabel = Array.isArray(src) ? src.join(', ') : src;
 
   /*
-   * 组合代码只渲染一次
-   * The combined code is rendered exactly once
+   * glob 的静态目录 — 截到第一个通配符之前，作为 watch 的目录根
+   * Static base of each glob — everything before the first magic char, used as the watch root
    *
-   * config 在多环境构建、配置热重载等场景下可能被多次调用，而 beforeWrite 是用户提供的
-   * 任意函数，可能带副作用（时间戳、计数器）。重复渲染会让两次文本不同，
-   * 进而被 writeTarget 的"内容不一致即冲突"判断误判成第三方文件。
-   * `config` can run more than once (multi-environment builds, config reloads), while
-   * beforeWrite is an arbitrary user function that may carry side effects. Re-rendering would
-   * yield different text and be misread as a third-party file conflict.
+   * 'src/*.ts' -> <cwd>/src、'src/**\/*.ts' -> <cwd>/src；纯文件路径则回退到它的所在目录。
+   * 'src/*.ts' -> <cwd>/src, 'src/**\/*.ts' -> <cwd>/src; a literal path falls back to its dir.
    */
-  let renderedCode: string | undefined;
+  function watchBaseDirs(): string[] {
+    const patterns = Array.isArray(src) ? src : [src];
 
-  function renderCode(): string {
-    if (renderedCode === undefined) {
-      renderedCode = `${GENERATED_MARKER}\n${makeESModuleCode(files, absTarget, opts)}`;
+    return patterns.map((pattern) => {
+      const staticPart = pattern.split(/[*?[\]{}]/)[0].replace(/[/\\]+$/, '');
+      const abs = resolve(cwd, staticPart || '.');
+      return /\.(?:[cm]?[jt]sx?)$/i.test(abs) ? parse(abs).dir : abs;
+    });
+  }
+
+  function scan(): boolean {
+    const next = globSync(src, { cwd, absolute: true, ignore: [absTarget, '**/*.d.ts'] });
+
+    if (!next.length) {
+      // watch 下每轮都会扫，空结果只提醒一次，避免刷屏。
+      if (!warnedEmpty) {
+        logger.warn(`No files found in '${srcLabel}'.`);
+        warnedEmpty = true;
+      }
+      files = [];
+      disabled = true;
+      return false;
     }
-    return renderedCode;
+
+    warnedEmpty = false;
+    disabled = false;
+
+    if (next.length !== files.length || next.some((file, i) => file !== files[i])) {
+      logger.debug(`Found ${next.length} files in '${srcLabel}':`, next);
+    }
+
+    files = next;
+    return true;
+  }
+
+  /*
+   * 拼接结果缓存 — 只缓存 spliceCode，不缓存 beforeWrite 的结果
+   * Splice cache — only spliceCode is cached, never the beforeWrite output
+   *
+   * 分工是刻意的：
+   *   - spliceCode 是纯函数，输入只有文件集合与导出策略，缓存它是安全的；
+   *   - beforeWrite 是用户函数，可能带副作用，它必须永远跟在拼接之后执行，
+   *     所以不进缓存：调用几次就要跑几次，而不是"整份代码只渲染一次"。
+   * The split is intentional: spliceCode is pure (file set + export strategy only), so caching
+   * it is safe; beforeWrite is user code that may carry side effects, so it always runs right
+   * after the splice instead of being frozen into a one-shot rendered string.
+   */
+  let spliceCache: { key: string; code: string } | undefined;
+
+  // entryRoot 由文件集合决定，文件集合一变就作废，所以跟着 spliceCache 一起维护
+  let dtsRoot: string | undefined;
+
+  function spliceModule(): string {
+    // 文件集合签名：顺序已在 glob 后排序，直接拼起来比较即可
+    const key = files.join('\n');
+
+    if (spliceCache?.key !== key) {
+      spliceCache = {
+        key,
+        code: spliceCode(files, absTarget, opts.exports || 'named', opts.nameExport),
+      };
+      // 文件集合变了，entryRoot 要跟着重算
+      dtsRoot = undefined;
+    }
+
+    return spliceCache.code;
+  }
+
+  /*
+   * 渲染最终代码 — 拼接 + beforeWrite + 生成标记，每次调用都完整走一遍
+   * Render final code — splice, beforeWrite and the marker, on every call
+   *
+   * 不能缓存最终字符串：缓存会让 beforeWrite 与拼接结果脱钩（改了文件集合还写旧文本），
+   * 而它本该是"拼接之后立刻执行"的一步。重复调用是允许的、也是预期的。
+   * The final string must not be cached: that would detach beforeWrite from the splice result.
+   * Repeated calls are allowed and expected.
+   */
+  function renderCode(): string {
+    return `${GENERATED_MARKER}\n${applyBeforeWrite(spliceModule(), opts.beforeWrite)}`;
   }
 
   /*
@@ -165,10 +253,12 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
    * （MaxListenersExceededWarning），旧闭包也会一直持有上一轮的 absTarget。
    * Unbind first: watch rewrites the target every round; repeated process.on leaks listeners.
    */
-  let exitCleanup: {
-    onExit: () => void;
-    onSignal: (signal: NodeJS.Signals) => void;
-  } | undefined;
+  let exitCleanup:
+    | {
+        onExit: () => void;
+        onSignal: (signal: NodeJS.Signals) => void;
+      }
+    | undefined;
 
   function unbindExitCleanup(): void {
     const fn = exitCleanup;
@@ -189,8 +279,7 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
     const onExit = (): void => {
       try {
         rmSync(absTarget, { force: true });
-      }
-      catch {
+      } catch {
         // 退出阶段尽力而为：清理失败不能改变退出码。
       }
     };
@@ -251,8 +340,8 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
        */
       if (!previous.includes(GENERATED_MARKER)) {
         throw new Error(
-          `File '${absTarget}' already exists and was not generated by ${PLUGIN_NAME}. `
-          + 'Choose a different `target` or remove that file.'
+          `File '${absTarget}' already exists and was not generated by ${PLUGIN_NAME}. ` +
+            'Choose a different `target` or remove that file.',
         );
       }
     }
@@ -262,9 +351,161 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
     return code;
   }
 
-
   let outDir = 'dist';
   let hasPairableOutput = false;
+
+  /*
+   * 声明入口 — 以"源文件 + 组合入口"的公共父目录为根，保留源码目录结构
+   * Declaration entries — rooted at the common parent of sources + combined entry
+   *
+   * tsdown 的 entry 是"输出名 -> 源文件"的映射，键决定产物落在 outDir 的哪个位置。
+   * 直接传文件数组会让 src/util/a.ts 变成 dist/a.d.ts，与 JS 产物的目录结构错位；
+   * 以公共父目录为根算相对路径，等价于 vite-plugin-dts 的 entryRoot 推断。
+   * tsdown's `entry` maps output name -> source file. Passing a bare array flattens
+   * src/util/a.ts into dist/a.d.ts, which no longer sits next to its JS output; deriving keys
+   * from the common parent reproduces what vite-plugin-dts inferred as `entryRoot`.
+   *
+   * 只能在 scan() 之后算，所以延迟到第一次用到时求值。
+   * It can only be computed after scan(), so it is resolved lazily on first use.
+   */
+  function getDtsRoot(): string {
+    dtsRoot ??= getCommonParent(files.concat(absTarget));
+    return dtsRoot;
+  }
+
+  /*
+   * .cts 不能直接作为 rolldown 入口：扩展名让它被当成 CJS 模块解析，
+   * 而组合代码是 ESM 语法，两种 format 下都会报 "Cannot use export statement outside a module"。
+   * 声明趟改用同目录下的 .ts 代理文件（内容完全一致），产出 .d.ts 后再由 syncDeclarations
+   * 复制成 .d.cts / .d.mts，与 apply 时的扩展名配对规则保持一致。
+   * `.cts` cannot be a rolldown entry: the extension makes rolldown parse it as CJS while the
+   * combined code is ESM, which fails under both formats. The declaration pass uses an
+   * identically-named `.ts` proxy next to it, and syncDeclarations derives the other suffixes.
+   */
+  const proxyFiles: string[] = [];
+
+  function toEntryKey(file: string): string {
+    return relative(getDtsRoot(), file)
+      .split(sep)
+      .join('/')
+      .replace(/\.(?:[cm]?ts|tsx)$/i, '');
+  }
+
+  function createProxy(file: string): string {
+    const proxy = file.replace(/\.cts$/i, '.__combine_dts.ts');
+
+    /*
+     * 代理文件是我们自己生成的中间产物，同名文件已存在说明它是用户的东西：
+     * 覆盖会毁掉用户源码，而静默复用会拿到过期内容，两种都不能接受，直接报错。
+     * The proxy is our own scratch file, so an existing file with that name belongs to the
+     * user: overwriting destroys source, reusing it risks stale content, so refuse loudly.
+     */
+    if (existsSync(proxy)) {
+      throw new Error(
+        `Proxy file '${proxy}' already exists and blocks declaration emit for '${file}'. ` +
+          'Rename or remove it.',
+      );
+    }
+
+    writeFileSync(proxy, readFileSync(file, 'utf-8'), 'utf-8');
+    proxyFiles.push(proxy);
+    return proxy;
+  }
+
+  /*
+   * 按源文件扩展名分组：声明后缀由源文件类型决定（.ts -> .d.ts / .mts -> .d.mts / .cts -> .d.cts），
+   * 而 tsdown 的 outExtensions 是整趟生效的，所以每类各跑一趟。
+   * tsdown's outExtensions applies to the whole pass, so entries are grouped by source
+   * extension and each group gets its own pass.
+   */
+  const dtsPasses = [
+    { match: /\.tsx?$/i, extension: '.d.ts' },
+    { match: /\.mts$/i, extension: '.d.mts' },
+    { match: /\.cts$/i, extension: '.d.cts' },
+  ];
+
+  function collectEntries(match: RegExp, extension: string): Record<string, string> {
+    const entries: Record<string, string> = {};
+    const owners = new Map<string, string>();
+
+    for (const file of files.concat(absTarget)) {
+      if (!match.test(file)) {
+        continue;
+      }
+
+      const key = toEntryKey(file);
+      // 键去掉了扩展名，src/a.ts 与 src/a.tsx 会撞成同一个产物名，后者静默覆盖前者。
+      // Keys drop the extension, so src/a.ts and src/a.tsx collide and the latter wins silently.
+      const owner = owners.get(key);
+
+      if (owner !== undefined) {
+        throw new Error(
+          `Declaration entries collide: '${owner}' and '${file}' both emit '${key}'. ` +
+            'Rename one of them.',
+        );
+      }
+      owners.set(key, file);
+
+      const source = extension === '.d.cts' ? createProxy(file) : file;
+      // 键永远取自原文件：代理文件名只用于绕过 rolldown 的 .cts 解析限制，
+      // 不能漏进产物名，否则会生成 'x.__combine_dts.d.cts' 这种错位声明。
+      // The key always comes from the original file; the proxy name only exists to dodge
+      // rolldown's `.cts` parsing, so it must never leak into the emitted file name.
+      entries[key] = source;
+    }
+    return entries;
+  }
+
+  /*
+   * emitDeclarations — 用 tsdown 逐组跑"只出声明"的构建
+   * emitDeclarations — Runs one declaration-only tsdown build per group
+   *
+   * format 固定 'esm'：cjs 格式下 rolldown-plugin-dts 直接拒绝打包声明。
+   * 顶层 outExtensions 钉住声明后缀，且 esm 趟不会顺手吐出 JS。
+   * format is pinned to 'esm' (cjs format rejects dts bundling), and the top-level
+   * outExtensions pins the declaration suffix while the esm pass emits no JS.
+   */
+  async function emitDeclarations(): Promise<void> {
+    const userOptions = opts.dts === true ? {} : { ...opts.dts };
+    const nested = userOptions.dts;
+
+    try {
+      for (const { match, extension } of dtsPasses) {
+        const entry = collectEntries(match, extension);
+
+        if (!Object.keys(entry).length) {
+          continue;
+        }
+
+        const options: TsdownConfig = {
+          logLevel: 'silent',
+          // 用户配置先展开，固定项在后面覆盖：cwd / outDir / clean / format / unbundle
+          // 由本插件接管，用户传同名键不能反向关掉 clean:false 或换成 cjs 导致声明失败。
+          // User options spread first so the pinned fields below win: clean:false keeps the
+          // main build's JS, and format:esm is required for declaration bundling.
+          ...userOptions,
+          cwd,
+          outDir,
+          clean: false,
+          format: 'esm',
+          unbundle: true,
+          entry,
+          // 声明后缀由分组决定，其余后缀由 syncDeclarations 复制产生，避免两套内容不一致。
+          outExtensions: () => ({ dts: extension }),
+          // entry 与 dtsOnly 由插件接管，用户配置只能补充其余 dts 选项。
+          dts: { ...(typeof nested === 'object' ? nested : {}), dtsOnly: true },
+        };
+
+        logger.debug(`tsdown (${extension}) entry:`, entry);
+        await tsdownBuild(options);
+      }
+    } finally {
+      for (const proxy of proxyFiles) {
+        rmSync(proxy, { force: true });
+      }
+      proxyFiles.length = 0;
+    }
+  }
 
   /*
    * viteCombine 插件对象 — 核心执行逻辑
@@ -275,19 +516,34 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
    */
   const viteCombine = {
     name: PLUGIN_NAME,
-    enforce: ('enforce' in opts) ? opts.enforce : 'post',
+    enforce: 'enforce' in opts ? opts.enforce : 'post',
     apply: opts.apply,
 
     /*
-     * config 钩子 — 落盘组合入口 + 注册构建入口
-     * config hook — Writes the combined entry and registers build entries
+     * config 钩子 — 扫描源文件 + 落盘组合入口 + 注册构建入口
+     * config hook — Scans sources, writes the combined entry and registers build entries
      *
-     * 这里必须写盘：config 是所有 buildStart 之前唯一一定会执行的钩子，
-     * 只有此刻文件已在磁盘上，vite-plugin-dts 才能在它自己的 buildStart 里读到组合入口。
-     * Writing here is mandatory: config runs before every buildStart, and only then can
-     * vite-plugin-dts see the combined entry when it builds its TS program.
+     * 扫描与写盘都放在这里：
+     *   - config 是配置解析阶段，此时 cwd / root 已确定，比工厂阶段更可靠；
+     *   - config 又是所有 buildStart 之前唯一一定会执行的钩子，只有此刻文件已在磁盘上，
+     *     后续的声明生成（tsdown / TS）才能在它自己的构建里读到组合入口。
+     * Scan and write both live here: config is the first hook with a settled cwd/root, and it is
+     * the only hook guaranteed to run before every buildStart, so the entry exists on disk in
+     * time for the declaration pass.
      */
     async config(config) {
+      /*
+       * 即使此刻没有源文件也要注册入口：config 在 watch 下只跑一次，若此时早退，
+       * 后续 buildStart 才发现的新文件永远进不了 input（构建入口已固定）。
+       * 先写入占位的空模块即可让 target 留在模块图里，新增源文件后 buildStart
+       * 重写 target，Vite 检测到变化触发重建，新文件随之进入构建。
+       * scan() 内部已对空结果告警一次。
+       * Always register the entry even with no sources yet: config runs once under watch,
+       * so an early return here would keep later-added files out of the fixed input.
+       * A placeholder empty module keeps target in the graph until buildStart rewrites it.
+       */
+      scan();
+
       const code = writeTarget();
       logger.debug(`Result:\n${code}`);
 
@@ -335,25 +591,14 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
     },
 
     /*
-     * configResolved 钩子 — 记录最终 outDir，并给出 watch 告警
-     * configResolved hook — Captures outDir and warns about watch
+     * configResolved 钩子 — 记录最终 outDir
+     * configResolved hook — Captures outDir
      *
      * outDir 只有在配置解析完成后才是最终值。
      * outDir is only final after resolution.
      */
     configResolved(config) {
       outDir = config.build.outDir;
-
-      /*
-       * 配了 dts 时 watch 不可信：vite-plugin-dts 只在首轮产声明，之后改源文件不会更新。
-       * 未配 dts 时 watch 正常，JS 增量和本插件的 buildStart 补写都已覆盖。
-       * Watch is unreliable with dts: vite-plugin-dts only emits declarations on the first
-       * build. Without dts, watch works fine — JS incremental builds plus buildStart rewrite.
-       */
-      if (config.build.watch && opts.dts) {
-        logger.warn('vite-plugin-dts does not regenerate declarations on watch rebuilds. '
-          + 'Combined types stay stale until the next full build.');
-      }
     },
 
     /*
@@ -381,104 +626,122 @@ export default function pluginCombine(opts: Options): Plugin | Plugin[] | undefi
      */
     buildStart() {
       hasPairableOutput = false;
+
+      /*
+       * watch 下必须显式盯住 glob 的静态目录：
+       * rolldown 只监听模块图里的文件，新增的源文件还没进图，不盯目录就永远等不到重建，
+       * 也就没有机会重新扫描。
+       * Under watch the glob's static base must be watched explicitly: rolldown only watches
+       * files already in the module graph, so a newly added source would never trigger a rebuild.
+       */
+      if (this.meta.watchMode) {
+        for (const dir of watchBaseDirs()) {
+          this.addWatchFile(dir);
+        }
+      }
+
+      /*
+       * 没有源文件时：
+       *   - watch：config 写下的占位模块必须留着，否则新增源文件时入口已不在模块图里；
+       *   - 一次性构建：glob 写错了就该当场失败。继续往下走只会产出一个空模块，
+       *     构建"成功"、产物是空的，反而最难排查，所以先删掉占位文件再抛错。
+       * No sources: under watch the placeholder must stay (the entry has to remain in the
+       * module graph); for a one-off build a wrong glob must fail here instead of producing an
+       * empty module that looks like a successful build.
+       */
+      if (!scan()) {
+        if (this.meta.watchMode) {
+          return;
+        }
+
+        rmSync(absTarget, { force: true });
+        unbindExitCleanup();
+        throw new Error(
+          `No files found in '${srcLabel}'. ` +
+            '`src` matched nothing, so the combined entry would be empty. ' +
+            'Fix the glob or remove the plugin.',
+        );
+      }
+
       writeTarget();
     },
 
     /*
-     * closeBundle 钩子 — 对齐声明扩展名，并清理组合入口
-     * closeBundle hook — Aligns declaration extensions and cleans up the entry
+     * closeBundle 钩子 — 生成声明、对齐扩展名，并清理组合入口
+     * closeBundle hook — Emits declarations, aligns extensions and cleans up the entry
      *
-     * 为什么在 closeBundle：vite-plugin-dts 在自己的 writeBundle 里落盘声明，
-     *                       closeBundle 一定晚于它，此时声明已全部就绪。
-     * Why closeBundle: vite-plugin-dts writes declarations in its own writeBundle, which
-     * always runs before closeBundle, so the declarations are ready.
+     * 为什么在 closeBundle：tsdown 是独立构建，必须等 JS 产物全部落盘之后再跑，
+     *                       这样 syncDeclarations 才能按真实存在的 JS 文件补齐声明后缀。
+     * Why closeBundle: tsdown is a separate build and must run after the JS outputs exist,
+     * so syncDeclarations can pair declarations with the JS files that are really there.
      */
-    closeBundle() {
+    async closeBundle() {
       /*
-       * 只要开了 dts 就尝试对齐：不依赖 build.lib，手动配置 output 一样覆盖。
-       * syncDeclarations 只会在 outDir 里真的存在同名 JS 时才复制声明，
-       * 所以 app 默认带 hash 的产物不会因此被误判成"未产出声明"。
-       * 只有可配对 output 且确实没有声明时才告警，避免 app 模式的误导提示。
-       * Always try alignment when dts is enabled, regardless of build.lib.
-       * syncDeclarations only copies when a matching JS file really exists, so hashed
-       * app chunks are unaffected; the warning is limited to pairable outputs.
+       * 没有源文件时跳过声明生成（无入口可产），但 target 占位模块已经落盘，
+       * 仍需走到下面的清理逻辑把它删掉，避免空文件残留。
+       * No sources: skip declaration emit (nothing to derive), but the placeholder
+       * target is already on disk, so fall through to cleanup below.
        */
-      if (opts.dts) {
-        const declarations = syncDeclarations(outDir);
 
-        if (declarations.length) {
-          logger.debug('Declarations:', declarations);
+      /*
+       * 清理放进 finally：tsdown 失败时异常会直接抛出 closeBundle，若清理写在后面，
+       * target 就永久留在源码目录里（带标记，下次还能复用，但工作区是脏的）。
+       * Cleanup lives in `finally`: when tsdown throws, the rest of closeBundle is skipped and
+       * the target would stay behind in the source tree.
+       */
+      try {
+        /*
+         * 只要开了 dts 就尝试生成：不依赖 build.lib，手动配置 output 一样覆盖。
+         * syncDeclarations 只会在 outDir 里真的存在同名 JS 时才复制声明，
+         * 所以 app 默认带 hash 的产物不会因此被误判成"未产出声明"。
+         * 只有可配对 output 且确实没有声明时才告警，避免 app 模式的误导提示。
+         * Always emit when dts is enabled, regardless of build.lib.
+         * syncDeclarations only copies when a matching JS file really exists, so hashed
+         * app chunks are unaffected; the warning is limited to pairable outputs.
+         */
+        if (opts.dts && !disabled) {
+          await emitDeclarations();
+
+          const declarations = syncDeclarations(outDir);
+
+          if (declarations.length) {
+            logger.debug('Declarations:', declarations);
+          } else if (hasPairableOutput) {
+            logger.warn(
+              `No declaration emitted in '${outDir}'. ` +
+                "Check that 'target' has a TypeScript extension ('.ts', '.mts', or '.cts') " +
+                'and that tsdown can resolve a tsconfig for it.',
+            );
+          }
         }
-        else if (hasPairableOutput) {
-          logger.warn(`No declaration emitted in '${outDir}'. `
-            + "Check that 'target' sits inside vite-plugin-dts 'include' "
-            + "and has a TypeScript extension ('.ts', '.mts', or '.cts').");
+      } finally {
+        /*
+         * watch 下保留入口：下一轮构建开始时它必须还在，tsdown 建 program 时才能读到。
+         * 进程退出后的残留由 writeTarget 的内容比对兜底（内容一致即复用）。
+         * Keep it under watch: the next round needs it on disk before the declaration pass.
+         * Leftovers after the process exits are covered by writeTarget's content check.
+         */
+        if (!this.meta.watchMode) {
+          /*
+           * 同步删除：异步 unlink 在进程先退出时不保证执行，入口会残留在源码目录。
+           * Delete synchronously: an async unlink may never run if the process exits first,
+           * leaving the entry behind inside the source tree.
+           */
+          if (existsSync(absTarget)) {
+            unlinkSync(absTarget);
+            logger.debug(`'${absTarget}' has been removed.`);
+          }
+
+          // target 已经删掉，退出清理钩子没有存在意义，解绑避免监听器泄漏。
+          unbindExitCleanup();
         }
       }
-
-      /*
-       * watch 下保留入口：下一轮构建开始时它必须还在，dts 建 program 时才能读到。
-       * 进程退出后的残留由 writeTarget 的内容比对兜底（内容一致即复用）。
-       * Keep it under watch: the next round needs it on disk before dts builds its program.
-       * Leftovers after the process exits are covered by writeTarget's content check.
-       */
-      if (this.meta.watchMode) {
-        return;
-      }
-
-      /*
-       * 同步删除：异步 unlink 在进程先退出时不保证执行，入口会残留在源码目录。
-       * Delete synchronously: an async unlink may never run if the process exits first,
-       * leaving the entry behind inside the source tree.
-       */
-      if (existsSync(absTarget)) {
-        unlinkSync(absTarget);
-        logger.debug(`'${absTarget}' has been removed.`);
-      }
-
-      // target 已经删掉，退出清理钩子没有存在意义，解绑避免监听器泄漏。
-      unbindExitCleanup();
-    }
+    },
   } as Plugin;
 
   /*
-   * dts 条件返回：
-   *   - 未配置 dts：只返回本插件
-   *   - dts === true：以默认参数启用 vite-plugin-dts
-   *   - dts 为对象：透传配置，但 include 与 entryRoot 必须由我们合并后覆盖
-   * Conditional dts return:
-   *   - dts unset: return this plugin only
-   *   - dts === true: enable vite-plugin-dts with defaults
-   *   - dts object: pass through, but include/entryRoot must be merged by us
+   * 只返回本插件：声明不再以 Vite 插件的形式挂在构建里。
+   * Return this plugin only: declarations are no longer a plugin inside the build.
    */
-  const dtsOpts = opts.dts;
-  if (!dtsOpts) {
-    return viteCombine;
-  }
-
-  /*
-   * include 必须"合并"而不是"覆盖"：旧写法 Object.assign({ include }, dtsOpts) 中，
-   * 用户只要传了 include，就会把源文件与组合入口整份顶掉，入口不在扫描范围内，
-   * 声明静默缺失（不报错，只是少一个文件）。
-   * include must be MERGED: with the old Object.assign form, any user-supplied include
-   * replaced ours entirely, silently dropping the combined entry from the scan.
-   *
-   * entryRoot 交给 dts 自行推断：它会取 include 里所有文件的公共父目录（这里是 src，
-   * 因为 target 落在 src 根而源文件在 src/util），产出与说明符都由该目录推导，
-   * 手写一遍只会得到同一个值。若日后把 target 移出 include，公共目录会自动变成
-   * src/util，声明随之扁平化——届时无需再调整任何参数。
-   * entryRoot is left to dts: it derives the common parent of everything in `include`.
-   */
-  const dtsOptions: DtsPluginOptions = dtsOpts === true ? {} : { ...dtsOpts };
-  const userInclude = dtsOptions.include;
-  const include = (Array.isArray(userInclude) ? userInclude : userInclude ? [userInclude] : [])
-    .concat(files, absTarget);
-
-  return [
-    viteCombine,
-    dts({
-      ...dtsOptions,
-      include
-    }) as Plugin
-  ];
+  return viteCombine;
 }

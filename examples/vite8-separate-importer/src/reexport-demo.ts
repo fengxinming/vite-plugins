@@ -7,5 +7,7 @@
  *   export { merge as mergeDeep } from 'lodash'
  *   → export { default as mergeDeep } from 'lodash/merge'
  */
+import { forEach, forOwn } from 'lodash';
 export { get, set } from 'lodash';
 export { merge as mergeDeep } from 'lodash';
+export { forEach, forOwn };

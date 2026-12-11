@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { logger } from '../../src/common/logger';
 import { buildOptions } from '../../src/lib/handleOptions';
@@ -13,9 +13,7 @@ describe('lib/handleOptions', () => {
 
     it('defaults cacheDir to cwd/node_modules/.vite_external', () => {
       const opts = buildOptions({}, { mode: 'production', command: 'build' });
-      expect(opts.cacheDir).toBe(
-        `${process.cwd()}/node_modules/.vite_external`,
-      );
+      expect(opts.cacheDir).toBe(`${process.cwd()}/node_modules/.vite_external`);
     });
 
     it('respects a user-provided absolute cacheDir', () => {
@@ -36,12 +34,12 @@ describe('lib/handleOptions', () => {
 
     it('merges a plain-object per-mode externals overlay on top of root externals', () => {
       const root: Options = {
-        externals: { react: 'React', vue: 'Vue' }
+        externals: { react: 'React', vue: 'Vue' },
       };
       const opts = buildOptions(root, { mode: 'development', command: 'serve' });
       expect(opts.externals).toEqual({
         react: 'React',
-        vue: 'Vue'
+        vue: 'Vue',
       });
     });
 
@@ -49,13 +47,13 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         externals: { react: 'React', vue: 'Vue' },
         development: {
-          externals: { react: '$react' } // override react in dev mode
-        }
+          externals: { react: '$react' }, // override react in dev mode
+        },
       };
       const opts = buildOptions(root, { mode: 'development', command: 'serve' });
       expect(opts.externals).toEqual({
         react: '$react', // dev-mode override wins
-        vue: 'Vue' // root key preserved
+        vue: 'Vue', // root key preserved
       });
     });
 
@@ -63,8 +61,8 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         externals: { react: 'React' },
         production: {
-          externals: () => true
-        }
+          externals: () => true,
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(typeof opts.externals).toBe('function');
@@ -78,8 +76,8 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         externals: (id: string) => (id === 'react' ? 'React' : false),
         development: {
-          externals: { vue: 'Vue' }
-        }
+          externals: { vue: 'Vue' },
+        },
       };
       const opts = buildOptions(root, { mode: 'development', command: 'serve' });
       expect(opts.externals).toEqual({ vue: 'Vue' });
@@ -91,8 +89,8 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         externals: { react: 'React' },
         production: {
-          externals: ['vue', /^lodash/]
-        }
+          externals: ['vue', /^lodash/],
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.externals).toEqual(['vue', /^lodash/]);
@@ -102,8 +100,8 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         externals: ['react', 'vue'],
         production: {
-          externals: ['vue', 'lodash']
-        }
+          externals: ['vue', 'lodash'],
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.externals).toEqual(['react', 'vue', 'lodash']);
@@ -123,8 +121,8 @@ describe('lib/handleOptions', () => {
         cacheDir: '/root-cache',
         development: {
           cwd: '/dev-cwd',
-          cacheDir: '/dev-cache'
-        }
+          cacheDir: '/dev-cache',
+        },
       };
       const opts = buildOptions(root, { mode: 'development', command: 'serve' });
       expect(opts.cwd).toBe('/dev-cwd');
@@ -137,8 +135,8 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         externalizeDeps: ['lodash', 'dayjs'],
         production: {
-          externalizeDeps: ['dayjs', /@babel\//]
-        }
+          externalizeDeps: ['dayjs', /@babel\//],
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.externalizeDeps).toEqual(['lodash', 'dayjs', /@babel\//]);
@@ -147,8 +145,8 @@ describe('lib/handleOptions', () => {
     it('adopts the per-mode externalizeDeps array when root has none', () => {
       const root: Options = {
         production: {
-          externalizeDeps: ['lodash']
-        }
+          externalizeDeps: ['lodash'],
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.externalizeDeps).toEqual(['lodash']);
@@ -159,8 +157,8 @@ describe('lib/handleOptions', () => {
         externalizeDeps: ['lodash'],
         nodeBuiltins: true,
         development: {
-          externalizeDeps: ['vue']
-        }
+          externalizeDeps: ['vue'],
+        },
       };
       // production 没有配置块，root 字段原样透传
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
@@ -172,8 +170,8 @@ describe('lib/handleOptions', () => {
       const root: Options = {
         nodeBuiltins: true,
         production: {
-          nodeBuiltins: false
-        }
+          nodeBuiltins: false,
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.nodeBuiltins).toBe(false);
@@ -182,8 +180,8 @@ describe('lib/handleOptions', () => {
     it('turns on nodeBuiltins from a per-mode override when root is unset', () => {
       const root: Options = {
         production: {
-          nodeBuiltins: true
-        }
+          nodeBuiltins: true,
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.nodeBuiltins).toBe(true);
@@ -200,8 +198,8 @@ describe('lib/handleOptions', () => {
           enableBanner: true,
           apply: 'serve',
           enforce: 'post',
-          externalizeDeps: ['lodash']
-        }
+          externalizeDeps: ['lodash'],
+        },
       } as unknown as Options;
 
       const opts = buildOptions(root, { mode: 'development', command: 'serve' });
@@ -227,8 +225,8 @@ describe('lib/handleOptions', () => {
     it('supports custom modes via the string index fallback', () => {
       const root = {
         alpha: {
-          externalizeDeps: ['vue']
-        }
+          externalizeDeps: ['vue'],
+        },
       } as unknown as Options;
       const opts = buildOptions(root, { mode: 'alpha', command: 'build' });
       expect(opts.externalizeDeps).toEqual(['vue']);
@@ -241,8 +239,8 @@ describe('lib/handleOptions', () => {
         nodeBuiltins: true,
         production: {
           externals: undefined,
-          nodeBuiltins: undefined
-        }
+          nodeBuiltins: undefined,
+        },
       };
       const opts = buildOptions(root, { mode: 'production', command: 'build' });
       expect(opts.nodeBuiltins).toBe(true);

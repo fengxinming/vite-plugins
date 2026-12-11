@@ -4,16 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build:1": "vite build --config vite.config.1.mts",
-    "build:2": "vite build --config vite.config.2.mts",
-    "build:3": "vite build --config vite.config.3.mts",
-    "build:4": "vite build --config vite.config.4.mjs",
-    "test": "vitest run"
+    "build:1": "vp build --config vite.config.1.mts",
+    "build:2": "vp build --config vite.config.2.mts",
+    "build:3": "vp build --config vite.config.3.mts",
+    "build:4": "vp build --config vite.config.4.mjs",
+    "test": "vp test --run"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^4.1.10",
-    "vite": "^8.0.0",
-    "vite-plugin-build-chunk": "workspace:^",
-    "vitest": "^5.0.5"
+    "vite": "catalog:",
+    "vite-plugin-build-chunk": "workspace:^"
   }
 }

@@ -1,4 +1,4 @@
-import { defineConfig } from "vitepress";
+import { defineConfig } from 'vitepress';
 import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-icons';
 
 import pkg from '../../../package.json' with { type: 'json' };
@@ -46,11 +46,16 @@ function legacyCompatRedirectPlugin() {
   }
   function rule1_FixWrongPublishedUrl(url) {
     const { pathname, qs } = split(url);
-    let t = null;
-    if (pathname.startsWith('/legacy/en/')) t = '/legacy/' + pathname.slice('/legacy/en/'.length);
-    else if (pathname === '/legacy/en') t = '/legacy/';
-    else if (pathname.startsWith('/zh/legacy/zh/')) t = '/zh/legacy/' + pathname.slice('/zh/legacy/zh/'.length);
-    else if (pathname === '/zh/legacy/zh') t = '/zh/legacy/';
+    let t: string | null = null;
+    if (pathname.startsWith('/legacy/en/')) {
+      t = '/legacy/' + pathname.slice('/legacy/en/'.length);
+    } else if (pathname === '/legacy/en') {
+      t = '/legacy/';
+    } else if (pathname.startsWith('/zh/legacy/zh/'))
+      t = '/zh/legacy/' + pathname.slice('/zh/legacy/zh/'.length);
+    else if (pathname === '/zh/legacy/zh') {
+      t = '/zh/legacy/';
+    }
     return t ? withQs(t, qs) : null;
   }
   function refererIsLegacy(referer) {
@@ -74,10 +79,12 @@ function legacyCompatRedirectPlugin() {
     const ESCAPE = new Set(['/', '/zh/', '/plugins/', '/zh/plugins/']);
     if (ESCAPE.has(pathname)) return null;
     // Map /guide/<rest> → /legacy/guide/<rest>
-    if (pathname.startsWith('/guide/')) return withQs('/legacy/guide/' + pathname.slice('/guide/'.length), qs);
+    if (pathname.startsWith('/guide/'))
+      return withQs('/legacy/guide/' + pathname.slice('/guide/'.length), qs);
     if (pathname === '/guide') return withQs('/legacy/guide/introduction', qs);
     // Map /zh/guide/<rest> → /zh/legacy/guide/<rest>
-    if (pathname.startsWith('/zh/guide/')) return withQs('/zh/legacy/guide/' + pathname.slice('/zh/guide/'.length), qs);
+    if (pathname.startsWith('/zh/guide/'))
+      return withQs('/zh/legacy/guide/' + pathname.slice('/zh/guide/'.length), qs);
     if (pathname === '/zh/guide') return withQs('/zh/legacy/guide/introduction', qs);
     // Map /plugins/vite-plugin-*/<rest> → /legacy/plugins/vite-plugin-*/<rest>
     const enPlugin = /^\/plugins\/(vite-plugin-[a-zA-Z0-9-]+\/.*)$/;
@@ -92,7 +99,8 @@ function legacyCompatRedirectPlugin() {
   }
   function onRequest(req, res, next) {
     const referer = req.headers && (req.headers.referer || req.headers.Referer);
-    const to = rule1_FixWrongPublishedUrl(req.url) || rule2_StayInLegacyFromSharedTopNav(req.url, referer);
+    const to =
+      rule1_FixWrongPublishedUrl(req.url) || rule2_StayInLegacyFromSharedTopNav(req.url, referer);
     if (!to) return next && next();
     res.statusCode = 301;
     res.setHeader('Location', to);
@@ -102,19 +110,26 @@ function legacyCompatRedirectPlugin() {
   }
   return {
     name: 'vite-plugins-docs-legacy-redirects',
-    configureServer(server) { server.middlewares.use((req, res, next) => onRequest(req, res, next)); },
-    configurePreviewServer(server) { server.middlewares.use((req, res, next) => onRequest(req, res, next)); },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => onRequest(req, res, next));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => onRequest(req, res, next));
+    },
   };
 }
 
 export const shared = defineConfig({
   title: pkg.name,
   rewrites: {
-    'en/:rest*': ':rest*'
+    'en/:rest*': ':rest*',
   },
   base: process.env.BASE_URL || '/',
   lastUpdated: true,
-  cleanUrls: true,
+  // GitHub Pages 是纯静态托管，不会把 /foo 重写成 /foo.html。
+  // cleanUrls 为 true 时产物只有 foo.html，而无扩展名链接刷新就 404；
+  // 关掉后 VitePress 会把所有内部链接规范化为带 .html 的形式。
+  cleanUrls: false,
 
   markdown: {
     math: true,
@@ -122,42 +137,37 @@ export const shared = defineConfig({
       // We use `[!!code` in demo to prevent transformation, here we revert it back.
       {
         postprocess(code) {
-          return code.replace(/\[\!\!code/g, '[!code')
-        }
-      }
+          return code.replace(/\[!!code/g, '[!code');
+        },
+      },
     ],
     config(md) {
       // TODO: remove when https://github.com/vuejs/vitepress/issues/4431 is fixed
-      const fence = md.renderer.rules.fence!
+      const fence = md.renderer.rules.fence!;
       md.renderer.rules.fence = function (tokens, idx, options, env, self) {
-        const { localeIndex = 'root' } = env
+        const { localeIndex = 'root' } = env;
         const codeCopyButtonTitle = (() => {
           switch (localeIndex) {
             case 'zh':
-              return '复制代码'
+              return '复制代码';
             default:
-              return 'Copy code'
+              return 'Copy code';
           }
-        })()
+        })();
         return fence(tokens, idx, options, env, self).replace(
           '<button title="Copy Code" class="copy"></button>',
-          `<button title="${codeCopyButtonTitle}" class="copy"></button>`
-        )
-      }
-      md.use(groupIconMdPlugin)
-    }
+          `<button title="${codeCopyButtonTitle}" class="copy"></button>`,
+        );
+      };
+      md.use(groupIconMdPlugin);
+    },
   },
 
   themeConfig: {
-    socialLinks: [
-      { icon: 'github', link: 'https://github.com/fengxinming/vite-plugins.git' }
-    ]
+    socialLinks: [{ icon: 'github', link: 'https://github.com/fengxinming/vite-plugins.git' }],
   },
 
   vite: {
-    plugins: [
-      groupIconVitePlugin() as any,
-      legacyCompatRedirectPlugin(),
-    ]
-  }
-})
+    plugins: [groupIconVitePlugin() as any, legacyCompatRedirectPlugin()],
+  },
+});

@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { create } from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 /**
  * 客户端 axios adapter 的 `base` 前缀集成测试（config 9：插件显式 base:'/app'）。
@@ -30,7 +30,7 @@ import { describe, expect, it } from 'vitest';
  */
 describe('axios adapter with base prefix (config 9: base="/app")', () => {
   /** 真实用法：无参 adapter 装进 axios 实例，类型由 axios 提供，无需任何 cast */
-  const api = axios.create({ adapter: createMockAdapter() });
+  const api = create({ adapter: createMockAdapter() });
 
   it('GET /app/api/users → prefixed route hits function handler', async () => {
     const res = await api.get('/app/api/users');
@@ -60,19 +60,19 @@ describe('axios adapter with base prefix (config 9: base="/app")', () => {
   it('unprefixed /api/users → 404 (base is baked into the route table, not optional)', async () => {
     // 路由表里只有 /app/api/users，未带前缀的请求不得命中。
     await expect(api.get('/api/users')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
   it('unprefixed /api/users/:id → 404 (prefix applies to dynamic routes too)', async () => {
     await expect(api.get('/api/users/1')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
   it('axios baseURL "/app" is joined by getUri then matched against the prefixed table', async () => {
     // baseURL 与插件 base 同值：axios.getUri 拼出 /app/api/users 后命中前缀路由表。
-    const scoped = axios.create({ adapter: createMockAdapter(), baseURL: '/app' });
+    const scoped = create({ adapter: createMockAdapter(), baseURL: '/app' });
     const res = await scoped.get('/api/users');
     expect(Array.isArray(res.data)).toBe(true);
     expect(res.data.length).toBe(2);

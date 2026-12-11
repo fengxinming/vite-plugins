@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vite-plus/test';
 
 import { type DevHandle, runBuild, runScript } from '../../shared/example-testkit';
 
@@ -59,7 +59,7 @@ describe('vite-plugin-reverse-proxy example configs', () => {
 
       const [appRes, vendorRes] = await Promise.all([
         fetch(`${baseUrl}/app.js`),
-        fetch(`${baseUrl}/vendor.js`)
+        fetch(`${baseUrl}/vendor.js`),
       ]);
       expect(appRes.ok).toBe(true);
       expect(vendorRes.ok).toBe(true);

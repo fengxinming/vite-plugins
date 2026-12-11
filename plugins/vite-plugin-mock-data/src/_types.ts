@@ -1,15 +1,4 @@
 import type { HTTPMethods } from 'fastify';
-import { Connect } from 'vite';
-
-/**
- * connect 中间件的 next 回调在 fastify 404 handler 之间的传递载体。
- *
- * fastify 以 `app.server.emit('request', req, res)` 嵌入 connect 中间件时，未匹配的请求会
- * 走到 fastify 的 404 handler，但那里拿不到 connect 的 `next`。因此
- * configureServer 在 middleware 里先把 `next` 挂到 `request.raw.__mockNext`，
- * 404 handler 取出并调用，让请求落回 Vite 的中间件链（配合 reply.hijack()）。
- */
-export type ViteRequest = Connect.IncomingMessage & { __mockNext?: () => void };
 
 /** 路由键 `'GET/POST /path'` 的拆解结果（dev 注册与浏览器端归一化共用） */
 export interface ParsedRouteKey {

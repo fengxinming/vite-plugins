@@ -25,13 +25,10 @@ export default defineConfig({
   plugins: [
     pluginMockData({
       routes: './mock',
-      mockIn: false
-    })
+      mockIn: false,
+    }),
   ],
   test: {
-    dir: './test/',
-    include: [
-      'adapter-disabled.test.ts'
-    ]
-  }
+    include: ['test/adapter-disabled.test.ts'],
+  },
 });

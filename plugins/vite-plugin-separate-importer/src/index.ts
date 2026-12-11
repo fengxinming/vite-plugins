@@ -1,7 +1,11 @@
 import { EOL } from 'node:os';
 
 import type {
-  ExportSpecifier, IdentifierName, ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier
+  ExportSpecifier,
+  IdentifierName,
+  ImportDefaultSpecifier,
+  ImportNamespaceSpecifier,
+  ImportSpecifier,
 } from '@oxc-project/types';
 import { init, parse } from 'es-module-lexer';
 import type { Plugin } from 'vite';
@@ -11,7 +15,6 @@ import { logger, PLUGIN_NAME } from './logger';
 import type { ImportSource, libConfig, Options } from './types';
 
 export * from './types';
-
 
 interface LibInfo extends libConfig {
   /**
@@ -26,16 +29,18 @@ interface LibInfo extends libConfig {
    * registered by resolveModule / insertSideEffect and applied in generateBundle.
    */
   cjsTransformers: Array<(code: string) => string>;
- }
+}
 
 /**
  * 处理命名导出的模块
  * process named export modules
  */
 function processLibs(
-  libName: string,
-  specifiers: Array<ImportSpecifier | ImportDefaultSpecifier | ImportNamespaceSpecifier | ExportSpecifier>,
-  lib: LibInfo
+  pkgName: string,
+  specifiers: Array<
+    ImportSpecifier | ImportDefaultSpecifier | ImportNamespaceSpecifier | ExportSpecifier
+  >,
+  lib: LibInfo,
 ): string {
   const { resolveModule, insertSideEffect, cjsTransformers } = lib;
 
@@ -45,20 +50,18 @@ function processLibs(
       let importSources = insertSideEffect(importer, libName);
       if (typeof importSources === 'string') {
         importSources = [{ es: importSources }];
-      }
-      else if (Array.isArray(importSources)) {
+      } else if (Array.isArray(importSources)) {
         importSources = importSources.map((n) => {
           if (typeof n === 'string') {
             return { es: n };
           }
           return n;
         });
-      }
-      else {
+      } else {
         importSources = [importSources];
       }
       if (importSources) {
-        newImportDeclarationStr += (importSources as ImportSource[]).reduce((prev, { es, cjs } = { es: '' }) => {
+        newImportDeclarationStr += (importSources as ImportSource[]).reduce((prev, { es, cjs }) => {
           if (es) {
             prev += `import "${es}";${EOL}`;
             if (cjs) {
@@ -76,14 +79,14 @@ function processLibs(
   for (const specifier of specifiers) {
     switch (specifier.type) {
       case 'ImportDefaultSpecifier':
-        insertSourceFn(specifier.local.name, libName);
+        insertSourceFn(specifier.local.name, pkgName);
         break;
 
       case 'ImportSpecifier': {
         const { name: importedName } = specifier.imported as IdentifierName;
         if (importedName) {
           if (typeof resolveModule === 'function') {
-            let source = resolveModule(importedName, libName);
+            let source = resolveModule(importedName, pkgName);
             if (typeof source === 'string') {
               source = { es: source };
             }
@@ -98,7 +101,7 @@ function processLibs(
             }
           }
         }
-        insertSourceFn(importedName, libName);
+        insertSourceFn(importedName, pkgName);
         break;
       }
 
@@ -107,7 +110,7 @@ function processLibs(
         const { name: exportedName } = specifier.exported as IdentifierName;
         if (importedName) {
           if (typeof resolveModule === 'function') {
-            let source = resolveModule(importedName, libName);
+            let source = resolveModule(importedName, pkgName);
             if (typeof source === 'string') {
               source = { es: source };
             }
@@ -122,7 +125,7 @@ function processLibs(
             }
           }
         }
-        insertSourceFn(importedName, libName);
+        insertSourceFn(importedName, pkgName);
         break;
       }
     }
@@ -182,9 +185,7 @@ function processLibs(
  * @param opts options
  * @returns a vite plugin
  */
-function pluginSeparateImporter(
-  opts: Options = {}
-): Plugin | undefined {
+function pluginSeparateImporter(opts: Options = {}): Plugin | undefined {
   const { enforce, libs = [], logLevel } = opts;
 
   if (!Array.isArray(libs) || libs.length === 0) {
@@ -208,15 +209,14 @@ function pluginSeparateImporter(
       libMap[n] = {
         ...lib,
         name: n,
-        cjsTransformers: []
+        cjsTransformers: [],
       };
     };
 
     if (resolveModule) {
       if (Array.isArray(name)) {
         name.forEach(makeLibInfo);
-      }
-      else {
+      } else {
         makeLibInfo(name);
       }
     }
@@ -237,7 +237,12 @@ function pluginSeparateImporter(
       const [imports] = parse(code);
 
       let dest = code;
-      for (const { type: importType, specifier: libName, importStart: startIndex, importEnd: endIndex } of imports) {
+      for (const {
+        type: importType,
+        specifier: libName,
+        importStart: startIndex,
+        importEnd: endIndex,
+      } of imports) {
         // 只处理静态导入 Only static imports
         if (importType !== 'static' || !libName) {
           continue;
@@ -296,7 +301,7 @@ function pluginSeparateImporter(
           }
         });
       }
-    }
+    },
   } as Plugin;
 }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import ExternalHook from '../../src/common/ExternalHook';
 
@@ -56,7 +56,7 @@ describe('common/ExternalHook', () => {
       const config = {
         format: 'es' as const,
         url: 'https://esm.sh/react@19',
-        exports: 'named' as const
+        exports: 'named' as const,
       };
       const hook = new ExternalHook().use({ react: config });
       const fn = hook.hooks[0];
@@ -115,9 +115,7 @@ describe('common/ExternalHook', () => {
       // 实现里用 filter(Boolean) 提前清理了 falsy 项。
       // 公开类型签名不允许数组里混入 falsy 值，但运行时用户动态拼数组时
       // 可能出现，所以这里用 as any 模拟真实运行时场景。
-      const hook = new ExternalHook().use(
-        ['react', false, null, undefined] as any,
-      );
+      const hook = new ExternalHook().use(['react', false, null, undefined] as any);
       expect(hook.hooks).toHaveLength(1);
       const fn = hook.hooks[0];
       expect(fn('react', undefined, false)).toBe(true);

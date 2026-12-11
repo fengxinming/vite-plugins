@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { ROLLDOWN_PLUGIN_METADATA_NAME } from '../../src/common/constants';
 import { Resolver } from '../../src/common/Resolver';
@@ -59,12 +59,11 @@ describe('lib/handleOptimizeDeps — :metadata 插件的 buildEnd', () => {
             moduleId: 'react',
             stashPath: join(cacheDir, 'react.js'),
             globalName: 'React',
-            format: 'iife'
-          }
-        }
+            format: 'iife',
+          },
+        },
       });
-    }
-    finally {
+    } finally {
       rmSync(cacheDir, { recursive: true, force: true });
     }
   });
@@ -85,10 +84,12 @@ describe('lib/handleOptimizeDeps — :metadata 插件的 buildEnd', () => {
       // 新一轮（新 Resolver，stashMap 为空）跑完 buildEnd。
       injectedMetadataPlugin(new Resolver(cacheDir))();
 
-      expect(Object.keys(JSON.parse(readFileSync(join(cacheDir, '_metadata.json'), 'utf-8')).externalized))
-        .toEqual(['react']);
-    }
-    finally {
+      expect(
+        Object.keys(
+          JSON.parse(readFileSync(join(cacheDir, '_metadata.json'), 'utf-8')).externalized,
+        ),
+      ).toEqual(['react']);
+    } finally {
       rmSync(cacheDir, { recursive: true, force: true });
     }
   });

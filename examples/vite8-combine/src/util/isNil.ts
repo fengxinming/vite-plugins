@@ -8,6 +8,6 @@
  * isNil({});         // false
  * ```
  */
-export default function isNil<T = any>(value: T): boolean {
+export default function isNil(value: unknown): boolean {
   return value == null;
 }

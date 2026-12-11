@@ -37,8 +37,8 @@ export default defineConfig({
     pluginMockData({
       routes: './mock',
       base: '/app',
-      mockIn: 'client'
-    })
+      mockIn: 'client',
+    }),
   ],
   build: {
     outDir: 'dist/9',
@@ -46,14 +46,11 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         main: resolve(root, 'index.html'),
-        mockClient: resolve(root, 'mock-client.html')
-      }
-    }
+        mockClient: resolve(root, 'mock-client.html'),
+      },
+    },
   },
   test: {
-    dir: './test/',
-    include: [
-      'adapter-base.test.ts'
-    ]
-  }
+    include: ['test/adapter-base.test.ts'],
+  },
 });

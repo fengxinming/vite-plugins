@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import axios from 'axios';
+import { AxiosError, create } from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { runBuild } from '../../shared/example-testkit';
 
@@ -33,7 +33,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 
 /** 真实用法：无参 adapter 装进 axios 实例，类型由 axios 提供，无需任何 cast */
-const api = axios.create({ adapter: createMockAdapter() });
+const api = create({ adapter: createMockAdapter() });
 
 describe('build:8 smoke (real `vite build` CLI)', () => {
   it("config 8 (mockIn: 'client') builds successfully", async () => {
@@ -89,7 +89,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
     // 构建期未开启 ignoreTrailingSlash / caseSensitive=false，因此大小写敏感。
     // 大写路径不会命中小写路由，按未命中处理 → 404。
     await expect(api.get('/API/USERS/2')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
@@ -106,7 +106,7 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
   });
 
   it('baseURL is joined before matching (axios.getUri)', async () => {
-    const scoped = axios.create({ adapter: createMockAdapter(), baseURL: '/api' });
+    const scoped = create({ adapter: createMockAdapter(), baseURL: '/api' });
     const res = await scoped.get('/users');
     expect(Array.isArray(res.data)).toBe(true);
     expect(res.data.length).toBe(2);
@@ -116,15 +116,15 @@ describe('axios adapter end-to-end (client + virtual:mock-routes + real ./mock f
     // 回归点：旧 delegate 实现会无限递归并抛 RangeError: Maximum call stack size exceeded。
     // 若仍递归，抛出的将是 RangeError（无 response.status），此处断言会失败。
     await expect(api.get('/api/unknown')).rejects.toMatchObject({
-      response: { status: 404 }
+      response: { status: 404 },
     });
   });
 
   it('validateStatus is honoured (adapter settle 语义)', async () => {
     // 默认 validateStatus 拒绝 404；显式放行后同一请求应兑现并带回状态码。
-    await expect(api.get('/api/unknown')).rejects.toBeInstanceOf(axios.AxiosError);
+    await expect(api.get('/api/unknown')).rejects.toBeInstanceOf(AxiosError);
     const res = await api.get('/api/unknown', {
-      validateStatus: (s: number) => s === 404
+      validateStatus: (s: number) => s === 404,
     });
     expect(res.status).toBe(404);
   });

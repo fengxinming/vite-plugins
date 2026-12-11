@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { METADATA_FLUSH_DEBOUNCE_MS } from '../../src/common/constants';
 import { ExternalError } from '../../src/common/ExternalError';
@@ -81,7 +81,10 @@ describe('common/Resolver / stash', () => {
     // 反向：只有点号、没有 / ./ ../ 前缀的串仍是全局变量名，不能误判成 URL。
     it('keeps a dotted global name on the IIFE route', async () => {
       const cacheDir = makeTempDir();
-      const info = await new Resolver(cacheDir).stash('react', 'globalThis.React') as ExternalIIFE;
+      const info = (await new Resolver(cacheDir).stash(
+        'react',
+        'globalThis.React',
+      )) as ExternalIIFE;
 
       expect(info.format).toBe('iife');
       expect(info.globalName).toBe('globalThis.React');
@@ -122,7 +125,7 @@ describe('common/Resolver / stash', () => {
       const cacheDir = join(root, 'node_modules', '.vite_external', '2');
       const link = '../shared/bar.ts';
       const shimLink = '../../../../shared/bar.ts';
-      const info = await new Resolver(cacheDir, root).stash('@scope/bar', link) as ExternalES;
+      const info = (await new Resolver(cacheDir, root).stash('@scope/bar', link)) as ExternalES;
 
       expect(info.url).toBe(link);
       expect(readFileSync(info.stashPath, 'utf-8')).toBe(esShim(shimLink));
@@ -136,11 +139,10 @@ describe('common/Resolver / stash', () => {
         const info = await new Resolver(makeTempDir()).stash('dep', {
           format: 'es',
           url: link,
-          exports
+          exports,
         });
         expect(info.format).toBe('es');
-        expect(readFileSync((info as ExternalES).stashPath, 'utf-8'))
-          .toBe(esShim(link, exports));
+        expect(readFileSync((info as ExternalES).stashPath, 'utf-8')).toBe(esShim(link, exports));
       }
     });
 
@@ -154,13 +156,15 @@ describe('common/Resolver / stash', () => {
       const root = makeTempDir();
       const cacheDir = join(root, 'node_modules', '.vite_external', '2');
       const link = './src/foo.ts';
-      const info = await new Resolver(cacheDir, root)
-        .stash('@scope/foo', { format: 'es', url: link, exports: 'named' }) as ExternalES;
+      const info = (await new Resolver(cacheDir, root).stash('@scope/foo', {
+        format: 'es',
+        url: link,
+        exports: 'named',
+      })) as ExternalES;
 
       expect(info.url).toBe(link);
       expect(readFileSync(info.stashPath, 'utf-8')).toBe(esShim('../../../src/foo.ts', 'named'));
     });
-
   });
 
   describe('Resolver.stash (invalid config)', () => {
@@ -174,7 +178,7 @@ describe('common/Resolver / stash', () => {
       const promise = new Resolver(makeTempDir()).stash('dep', {
         format: 'es',
         url: 'https://esm.sh/dep',
-        exports: 'side-effect'
+        exports: 'side-effect',
       } as any);
       await expect(promise).rejects.toBeInstanceOf(ExternalError);
       await expect(promise).rejects.toThrow(/unknown "exports" value 'side-effect'/);
@@ -197,10 +201,7 @@ describe('common/Resolver / stash', () => {
       const resolver = new Resolver(cacheDir);
 
       await resolver.stash('react', 'React');
-      // Mutate the file to a sentinel value — a second stash() must NOT
-      // overwrite it because the cache hit skips disk IO.
       // 把文件内容改成哨兵值——第二次 stash() 不应该再写磁盘。
-      const { writeFileSync } = await import('node:fs');
       const sentinelPath = (await resolver.stash('react', 'React')).stashPath;
       writeFileSync(sentinelPath, 'SENTINEL');
       await resolver.stash('react', 'React');
@@ -236,11 +237,13 @@ describe('common/Resolver / stash', () => {
     it('accepts an ES config object from a hook', async () => {
       const cacheDir = makeTempDir();
       const resolver = new Resolver(cacheDir);
-      resolver.useHook((id) => (id === 'react'
-        ? { format: 'es' as const, url: 'https://cdn/react.js', exports: 'named' as const }
-        : false));
+      resolver.useHook((id) =>
+        id === 'react'
+          ? { format: 'es' as const, url: 'https://cdn/react.js', exports: 'named' as const }
+          : false,
+      );
 
-      const info = await resolver.resolve('react', undefined, false) as ExternalES;
+      const info = (await resolver.resolve('react', undefined, false)) as ExternalES;
       expect(info.format).toBe('es');
       expect(info.url).toBe('https://cdn/react.js');
       expect(info.exports).toBe('named');
@@ -304,9 +307,9 @@ describe('common/Resolver / stash', () => {
             moduleId: 'react',
             stashPath: join(cacheDir, 'react.js'),
             globalName: 'React',
-            format: 'iife'
-          }
-        }
+            format: 'iife',
+          },
+        },
       });
     });
 
@@ -398,7 +401,7 @@ describe('common/Resolver / stash', () => {
       const cacheDir = makeTempDir();
       writeFileSync(
         join(cacheDir, '_metadata.json'),
-        JSON.stringify({ externalized: ['react', 'vue'] })
+        JSON.stringify({ externalized: ['react', 'vue'] }),
       );
 
       expect(new Resolver(cacheDir).loadMetadata()).toEqual({});

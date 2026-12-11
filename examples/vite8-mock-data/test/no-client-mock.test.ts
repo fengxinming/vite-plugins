@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { create } from 'axios';
 import { createMockAdapter } from 'vite-plugin-mock-data/axios-adapter';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 /**
  * `mockIn: 'build'` 不越界到 serve（config 11）。
@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
  */
 describe("mockIn: 'build' does not leak into serve (config 11)", () => {
   /** 真实用法：无参 adapter 装进 axios 实例，类型由 axios 提供，无需任何 cast */
-  const api = axios.create({ adapter: createMockAdapter() });
+  const api = create({ adapter: createMockAdapter() });
 
   it('前端拿不到 mock 路由表：请求不会命中任何 mock 数据', async () => {
     // 无论请求是成功还是失败，都不允许出现 mock 数据（Alice / mock 响应体）。
@@ -24,8 +24,8 @@ describe("mockIn: 'build' does not leak into serve (config 11)", () => {
       (res) => ({ status: res.status, data: res.data }),
       (error: unknown) => ({
         status: (error as { response?: { status?: number } })?.response?.status,
-        data: (error as { response?: { data?: unknown } })?.response?.data
-      })
+        data: (error as { response?: { data?: unknown } })?.response?.data,
+      }),
     );
     expect(result.status).not.toBe(200);
     expect(JSON.stringify(result.data ?? '')).not.toContain('Alice');

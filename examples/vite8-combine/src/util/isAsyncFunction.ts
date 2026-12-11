@@ -7,6 +7,6 @@
  * isAsyncFunction(() => { });            // false
  * ```
  */
-export default function isAsyncFunction<T = any>(value: T): boolean {
+export default function isAsyncFunction(value: unknown): boolean {
   return Object.prototype.toString.call(value) === '[object AsyncFunction]';
 }
